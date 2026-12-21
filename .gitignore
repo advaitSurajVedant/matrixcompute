@@ -1,0 +1,16 @@
+/build/
+__pycache__/
+*.pyc
+*.vcd
+*.fst
+*.vvp
+*.jou
+*.log
+.Xil/
+*.dcp
+*.bit
+*.pem
+*.key
+.env
+.vscode/
+.DS_Store
