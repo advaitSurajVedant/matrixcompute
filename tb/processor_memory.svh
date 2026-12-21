@@ -4,6 +4,9 @@ logic [74:0] held_ar, held_aw;
 logic [512:0] held_w;
 logic stall_ar, stall_aw, stall_w;
 
+// Each burst pays its own response delay. Waiting on one burst does not
+// prevent the next address from being accepted.
+integer read_due [0:511], write_due [0:511];
 task automatic enqueue_read;
     integer p, beat, i, j, t, size, offset;
     logic [63:0] addr;
@@ -31,6 +34,7 @@ task automatic enqueue_read;
             {m_axi_arid,m_axi_arsize,m_axi_arburst} !== {16'd0,3'd6,2'b01})
             $fatal(1, "Bad AR at %h, expected %h", m_axi_araddr, addr);
         for (offset=0; offset<size; offset=offset+1) begin
+            read_due[requested] = cycles + read_delay;
             read_addr[requested] = addr + offset*64;
             read_last[requested] = offset == size-1;
             requested = requested + 1;
@@ -52,6 +56,7 @@ task automatic enqueue_write;
             expected_last[addressed] = offset == size-1;
             addressed = addressed+1;
         end
+        write_due[aw_count] = cycles + write_delay;
         aw_count = aw_count+1;
         if (aw_count-b_count > peak_writes) peak_writes = aw_count-b_count;
     end
@@ -69,15 +74,21 @@ task automatic consume_write;
         if (dut.multiply.issue) overlap = overlap + 1;
         write_last[writes] = m_axi_wlast;
         writes = writes+1;
-        if (m_axi_wlast) w_count = w_count+1;
+        if (m_axi_wlast) begin
+            write_due[w_count] = cycles + write_delay;
+            w_count = w_count+1;
+        end
     end
 endtask
 
-// +profile accepts all transfers at minimum latency. Other runs stagger each
+// +profile keeps request channels ready. Other runs stagger each
 // channel and hold responses, including the first B, to exercise queue limits.
 assign m_axi_arready = !rst && (profile || cycles%5 > 1);
 assign m_axi_awready = !rst && (profile || cycles%7 > 3);
-assign m_axi_wready  = !rst && (profile || cycles%4 != 1);
+// Hold W through the failing R handshake and two subsequent clocks.
+// The ordinary W stability assertion covers the entire stall.
+assign m_axi_wready = !rst && (cross_fault ? (resume_write >= 0 && cycles >= resume_write)
+                                           : (profile || cycles%4 != 1));
 
 wire hold_for_second = fail_write == 0 && output_beats == 16 &&
                        MAX_WRITE_OUTSTANDING > 1 && b_count == 0;
@@ -88,7 +99,8 @@ always @(posedge clk) begin : memory
         aw_count = 0; w_count = 0; b_count = 0; checked_w = 0;
         inflight = 0; peak_reads = 0; peak_writes = 0;
         busy_clocks = 0; issue_clocks = 0; first_result = 0;
-        starved = 0; overlap = 0;
+        starved = 0; output_wait = 0; overlap = 0;
+        resume_write <= -1;
         stall_ar = 0; stall_aw = 0; stall_w = 0;
         m_axi_rvalid <= 0;
         m_axi_bvalid <= 0;
@@ -103,7 +115,13 @@ always @(posedge clk) begin : memory
         held_aw = aw_payload;
         held_w = {m_axi_wlast,m_axi_wdata};
 
+        if (cross_fault && dut.done) $fatal(1, "DONE on a faulted command");
         if (m_axi_rvalid && m_axi_rready) begin
+            if (cross_fault && reads == fail_read) begin
+                if (!m_axi_wvalid || m_axi_wready || m_axi_rresp !== 2'b10)
+                    $fatal(1, "Expected read error during stalled write");
+                resume_write <= cycles + 3;
+            end
             if (read_last[reads]) inflight = inflight-1;
             reads = reads+1;
         end
@@ -120,7 +138,8 @@ always @(posedge clk) begin : memory
 
         if (!m_axi_rvalid || m_axi_rready) begin
             m_axi_rvalid <= 0;
-            if (reads < requested && (profile || cycles%5 != 2)) begin
+            if (reads < requested && (profile ? cycles >= read_due[reads] : cycles%5 != 2) &&
+                (!cross_fault || reads != fail_read || m_axi_wvalid)) begin
                 m_axi_rvalid <= 1;
                 m_axi_rdata <= read_addr[reads] >= C ? expected_out[output_beats-1] : tag(read_addr[reads]);
                 m_axi_rlast <= read_last[reads] ^ (reads == bad_last);
@@ -130,7 +149,7 @@ always @(posedge clk) begin : memory
         if (!m_axi_bvalid || m_axi_bready) begin
             m_axi_bvalid <= 0;
             if (b_count < aw_count && b_count < w_count &&
-                (hold_for_second ? aw_count >= 2 : profile || cycles%23 == 0)) begin
+                (hold_for_second ? aw_count >= 2 : profile ? cycles >= write_due[b_count] : cycles%23 == 0)) begin
                 m_axi_bvalid <= 1;
                 m_axi_bresp <= b_count == fail_write ? 2'b10 : 2'b00;
             end
@@ -139,6 +158,14 @@ always @(posedge clk) begin : memory
 
     if (!rst && dut.busy) begin
         busy_clocks = busy_clocks+1;
+        if (trace_enabled)
+            $display("  %0d,%b,%b,%b,%b,%b,%b,%b,%b,%b,%b", busy_clocks,
+                     m_axi_arvalid && m_axi_arready, m_axi_rvalid && m_axi_rready,
+                     dut.pop, dut.multiply.issue, dut.capture,
+                     m_axi_awvalid && m_axi_awready, m_axi_wvalid && m_axi_wready,
+                     m_axi_bvalid && m_axi_bready, dut.tile_done, dut.fence_valid && dut.req_ready);
+        if (dut.running && dut.in_ready && dut.pair_valid && dut.first_k && !dut.output_space)
+            output_wait = output_wait+1;
         if (dut.multiply.issue) begin
             if (issue_clocks == 0) first_issue = busy_clocks;
             issue_clocks = issue_clocks+1;

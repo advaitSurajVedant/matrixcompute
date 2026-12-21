@@ -77,6 +77,10 @@ def simulate(args):
             *files, f"tb/{top}.sv")
         if args.action != "compile":
             mode = ["+" + args.action] if args.action in ("demo", "profile") else []
+            if args.action == "profile":
+                mode.extend([f"+read_delay={args.read_delay}", f"+write_delay={args.write_delay}"])
+                if args.trace:
+                    mode.append("+trace")
             run("vvp", "-n", binary, *mode)
 
 
@@ -133,7 +137,12 @@ def main():
     parser.add_argument("--output-depth", type=int, default=2)
     parser.add_argument("--read-limit", type=int, default=16)
     parser.add_argument("--write-limit", type=int, default=4)
+    parser.add_argument("--read-delay", type=int, default=0, help="extra AR to R clocks in profile")
+    parser.add_argument("--write-delay", type=int, default=0, help="extra write response clocks in profile")
+    parser.add_argument("--trace", action="store_true", help="trace per-cycle activity in profile")
     args = parser.parse_args()
+    if min(args.read_delay, args.write_delay) < 0:
+        parser.error("Response delays must be nonnegative")
     if min(args.input_depth, args.output_depth, args.read_limit, args.write_limit) < 1:
         parser.error("FIFO depths and transaction limits must be positive")
     if args.action == "doctor":

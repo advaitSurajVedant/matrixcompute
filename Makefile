@@ -14,8 +14,13 @@ DMA = --input-depth $(INPUT_DEPTH) --output-depth $(OUTPUT_DEPTH) \
 CONFIG = --a-bits $(A_BITS) --b-bits $(B_BITS) --rows $(ROWS)
 
 .PHONY: test doctor model compile sim demo profile golden synth fpga compare compare-fast uvm
-test doctor model compile sim demo profile golden:
+test doctor model compile sim demo golden:
 	$(PYTHON) run.py $@ --core $(CORE) $(CONFIG) $(DMA)
+READ_DELAY ?= 0
+WRITE_DELAY ?= 0
+profile:
+	$(PYTHON) run.py profile --core $(CORE) $(CONFIG) $(DMA) \
+	    --read-delay $(READ_DELAY) --write-delay $(WRITE_DELAY) $(if $(filter 1,$(TRACE)),--trace)
 synth fpga:
 	$(PYTHON) run.py $@ --top $(TOP) --core $(CORE) $(CONFIG) $(DMA)
 compare:

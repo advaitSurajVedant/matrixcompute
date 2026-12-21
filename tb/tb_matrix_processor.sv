@@ -44,7 +44,8 @@ module tb_matrix_processor #(
         .MAX_READ_OUTSTANDING(MAX_READ_OUTSTANDING), .MAX_WRITE_OUTSTANDING(MAX_WRITE_OUTSTANDING)
     ) dut (.*);
 
-    logic profile;
+    logic profile, trace_enabled;
+    integer read_delay, write_delay, output_wait;
 
     // Ordered AXI memory. Keep independent address, data and response queues so
     // prefetch can continue during writes and either half of a write can stall.
@@ -56,16 +57,17 @@ module tb_matrix_processor #(
     integer check_cols, check_depth, pair_count, accepted;
     integer busy_clocks, issue_clocks, first_issue, first_result, starved, overlap;
     integer fail_read, fail_write, bad_last, tail_k;
-    logic monitor_pairs;
+    logic monitor_pairs, cross_fault;
+    integer resume_write;
 
-    integer cycles = 0;
+    integer cycles = 0, command_start = 0;
     task automatic tick;
         begin
             #5 clk = 1;
             #5 clk = 0;
             #1;
             cycles = cycles + 1;
-            if (cycles > 30000) $fatal(1, "Processor timeout");
+            if (cycles - command_start > 30000) $fatal(1, "Command timeout");
         end
     endtask
 
@@ -101,6 +103,7 @@ module tb_matrix_processor #(
 
     task automatic launch(input integer m,n,k, input [63:0] src, dest, input [5:0] flags);
         begin
+            command_start = cycles;
             check_cols = (n+15)/16;
             check_depth = (k+15)/16;
             tail_k = k - 16*(check_depth-1);
@@ -288,8 +291,8 @@ module tb_matrix_processor #(
                 $display("  busy=%0d issue=%0d (%0.1f%%) first_issue=%0d first_result=%0d reads=%0d writes=%0d",
                          busy_clocks, issue_clocks, 100.0*issue_clocks/busy_clocks,
                          first_issue, first_result, reads, writes);
-                $display("  peak_ar=%0d peak_aw=%0d input_wait=%0d write_issue_overlap=%0d",
-                         peak_reads, peak_writes, starved, overlap);
+                $display("  peak_ar=%0d peak_aw=%0d input_wait=%0d output_wait=%0d write_issue_overlap=%0d",
+                         peak_reads, peak_writes, starved, output_wait, overlap);
             end
         end
     endtask
@@ -299,7 +302,10 @@ module tb_matrix_processor #(
         logic [8191:0] fault_tile;
         demo = $test$plusargs("demo");
         profile = $test$plusargs("profile");
-        clk = 0; rst = 1; monitor_pairs = 0;
+        trace_enabled = profile && $test$plusargs("trace");
+        if (!$value$plusargs("read_delay=%d", read_delay)) read_delay = 0;
+        if (!$value$plusargs("write_delay=%d", write_delay)) write_delay = 0;
+        clk = 0; rst = 1; monitor_pairs = 0; cross_fault = 0;
         s_axil_awvalid = 0; s_axil_wvalid = 0; s_axil_arvalid = 0;
         fail_read = -1; fail_write = -1; bad_last = -1;
         tick();
@@ -309,6 +315,8 @@ module tb_matrix_processor #(
             $fatal(1, "Bad FORMAT %h", value);
 
         if (profile) begin
+            $display("Extra response clocks per burst: read=%0d write=%0d", read_delay, write_delay);
+            if (trace_enabled) $display("  cycle,AR,R,pair,issue,capture,AW,W,B,release,fence_req");
             run_job(16,16,64,1,0,0);
             run_job(16,16,64,0,4,0);
             run_job(16,32,64,1,0,0);
@@ -366,6 +374,21 @@ module tb_matrix_processor #(
         finish_job(5);
         bad_last = -1;
         run_job(1,1,1,0,0,0);
+
+        // The second pair faults while the first result's W channel is stalled.
+        // The issued burst must finish unchanged, without starting C1.
+        fault_tile = 0;
+        accumulate(A,B,1,fault_tile);
+        for (integer i=0; i<16; i=i+1)
+            expected_out[i] = fault_tile[i*512 +: 512];
+        cross_fault = 1;
+        fail_read = (A_BYTES+B_BYTES)/64;
+        launch(16,32,1,A,C,1);
+        finish_job(5);
+        if (resume_write < 0 || writes == 0 || writes > 16 || addressed > 16)
+            $fatal(1, "Failed to isolate and drain the stalled C0 write");
+        cross_fault = 0;
+        run_job(16,32,1,1,0,0);
 
         fault_tile = 0;
         accumulate(A,B,1,fault_tile);

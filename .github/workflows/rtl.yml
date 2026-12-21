@@ -77,6 +77,10 @@ jobs:
         run: |
           make golden CORE=standard INPUT_DEPTH=1 OUTPUT_DEPTH=1 MAX_READ_OUTSTANDING=1 MAX_WRITE_OUTSTANDING=1
           make golden CORE=direct INPUT_DEPTH=3 OUTPUT_DEPTH=3 MAX_READ_OUTSTANDING=5 MAX_WRITE_OUTSTANDING=3
+          make profile CORE=direct TRACE=1
+          make profile CORE=direct READ_DELAY=64 WRITE_DELAY=96
+          make profile CORE=direct READ_DELAY=64 WRITE_DELAY=96 INPUT_DEPTH=1 OUTPUT_DEPTH=1 MAX_READ_OUTSTANDING=1 MAX_WRITE_OUTSTANDING=1
+          python3 run.py sim --bench processor --core exact --a-bits 8 --b-bits 8 --rows 1
           make test CORE=standard INPUT_DEPTH=1 OUTPUT_DEPTH=1 MAX_READ_OUTSTANDING=1 MAX_WRITE_OUTSTANDING=1
           make test CORE=direct INPUT_DEPTH=3 OUTPUT_DEPTH=3 MAX_READ_OUTSTANDING=5 MAX_WRITE_OUTSTANDING=3
   synthesis:

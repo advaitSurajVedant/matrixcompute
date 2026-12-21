@@ -4,7 +4,7 @@
 // One job owns both DMA engines. After the final write response, read its
 // last 64 bytes to order posted writes before DONE. On any transfer error,
 // stop producers but let pending AXI requests and responses drain before
-// telling software it can reuse the buffers.
+// reporting the fault. Only successful jobs guarantee a completed fence.
 module matrix_completion (
     input  wire clk, rst, start,
     input  wire [3:0] descriptor_fault,
