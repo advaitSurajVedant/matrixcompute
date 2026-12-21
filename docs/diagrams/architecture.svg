@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 950" width="1200" height="950" role="img" aria-labelledby="title desc">
 <title id="title">CPU and matrix processor</title>
-<desc id="desc">The host uses AXI4-Lite for commands and polling. An AXI4 requester fetches A and B into two banks. A replaceable multiplier returns a C tile to the output buffer, which streams it back through the requester. AWS OCL and PCIM connections require a platform wrapper.</desc>
+<desc id="desc">The host uses AXI4-Lite for commands and polling. An AXI4 requester fetches A and B into two banks. A replaceable multiplier returns a C tile to the output buffer, which streams it back through the requester. The AWS wrapper connects OCL and PCIM.</desc>
 <style>text { font-family: Arial, Helvetica, sans-serif } .mono { font-family: Consolas, "Liberation Mono", monospace }</style>
 <defs>
 <marker id="arr55ddc7" markerWidth="12" markerHeight="12" refX="11" refY="6" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L12 6 L0 12 Z" fill="#55ddc7"/></marker>
@@ -54,7 +54,7 @@
 <text x="998" y="375" text-anchor="middle" font-size="17" fill="#afc0d3" font-weight="400">PCIM</text>
 <rect x="401" y="307" width="398" height="67" rx="4" fill="#10161f" stroke="#8599b4" stroke-width="1.5" stroke-dasharray="6 5"/>
 <text x="600" y="334" text-anchor="middle" font-size="20" fill="#f3f6fa" font-weight="600">PCIe via the AWS F2 shell</text>
-<text x="600" y="359" text-anchor="middle" font-size="18" fill="#afc0d3" font-weight="400">Platform wrapper still required</text>
+<text x="600" y="359" text-anchor="middle" font-size="18" fill="#afc0d3" font-weight="400">OCL control  /  PCIM data</text>
 </g>
 <g id="processor">
 <rect x="42" y="411" width="302" height="134" rx="6" fill="#1d2938" stroke="#40516a" stroke-width="1.5"/>
@@ -77,11 +77,11 @@
 <path d="M874 721h266" fill="none" stroke="#40516a" stroke-width="1.25" stroke-linejoin="round"/>
 <text x="1007" y="752" text-anchor="middle" font-size="19" fill="#f3f6fa" font-weight="400">Two A/B banks</text>
 <text x="1007" y="779" text-anchor="middle" font-size="19" fill="#afc0d3" font-weight="400">Publish each complete pair</text>
-<rect x="445" y="666" width="310" height="134" rx="6" fill="#30271e" stroke="#ac7541" stroke-width="1.5" stroke-dasharray="8 5"/>
+<rect x="445" y="666" width="310" height="134" rx="6" fill="#30271e" stroke="#ac7541" stroke-width="1.5" />
 <text x="600" y="703" text-anchor="middle" font-size="23" fill="#ffbf70" font-weight="700" class="mono">matrix_multiply</text>
 <path d="M463 721h274" fill="none" stroke="#ac7541" stroke-width="1.25" stroke-linejoin="round"/>
-<text x="600" y="752" text-anchor="middle" font-size="19" fill="#f3f6fa" font-weight="400">Replaceable pipeline</text>
-<text x="600" y="779" text-anchor="middle" font-size="19" fill="#afc0d3" font-weight="400">Empty in production RTL</text>
+<text x="600" y="752" text-anchor="middle" font-size="19" fill="#f3f6fa" font-weight="400">16 × 16 output tile</text>
+<text x="600" y="779" text-anchor="middle" font-size="16" fill="#afc0d3" font-weight="400">Exact log  /  direct log  /  integer</text>
 <rect x="42" y="666" width="302" height="134" rx="6" fill="#1d2938" stroke="#40516a" stroke-width="1.5"/>
 <text x="193" y="703" text-anchor="middle" font-size="23" fill="#55ddc7" font-weight="700" class="mono">matrix_output</text>
 <path d="M60 721h266" fill="none" stroke="#40516a" stroke-width="1.25" stroke-linejoin="round"/>

@@ -11,8 +11,8 @@ if {![string is integer -strict $p] || $p < 1} {error "Expected a positive tile 
 if {![string is double -strict $ns] || $ns <= 0} {error "Expected a positive clock period in ns"}
 set out [file join $root build vivado_p${p}]
 file mkdir $out
-read_verilog -sv [file join $root rtl log8_product.sv]
-read_verilog -sv [file join $root rtl log8_tile.sv]
+read_verilog -sv [file join $root rtl legacy log8_product.sv]
+read_verilog -sv [file join $root rtl legacy log8_tile.sv]
 set xdc [file join $out tile_clock.xdc]
 set fp [open $xdc w]
 puts $fp [format {create_clock -name clk -period %s [get_ports clk]} $ns]

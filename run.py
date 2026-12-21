@@ -7,16 +7,16 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent
-PRODUCT = "rtl/log8_product.sv"
-TILE = "rtl/log8_tile.sv"
-FRONTEND = ["rtl/matrix_regs.sv", "rtl/matrix_axi.sv", "rtl/matrix_inputs.sv",
-            "rtl/matrix_output.sv",
-            "rtl/matrix_scheduler.sv", "rtl/matrix_processor.sv"]
-SHELL = "rtl/matrix_multiply.sv"
+PRODUCT = "rtl/legacy/log8_product.sv"
+TILE = "rtl/legacy/log8_tile.sv"
+FRONTEND = ["rtl/processor/matrix_regs.sv", "rtl/processor/matrix_axi.sv", "rtl/processor/matrix_inputs.sv",
+            "rtl/processor/matrix_output.sv",
+            "rtl/processor/matrix_scheduler.sv", "rtl/processor/matrix_processor.sv"]
+SHELL = "rtl/processor/matrix_multiply.sv"
 BENCHES = {
     "product": ("tb_log8_product", [PRODUCT]),
     "tile": ("tb_log8_tile", [PRODUCT, TILE]),
-    "regs": ("tb_matrix_regs", ["rtl/matrix_regs.sv"]),
+    "regs": ("tb_matrix_regs", ["rtl/processor/matrix_regs.sv"]),
     "processor": ("tb_matrix_processor", FRONTEND + ["tb/matrix_multiply_mock.sv"]),
     "empty": ("tb_matrix_processor", FRONTEND + [SHELL]),
 }

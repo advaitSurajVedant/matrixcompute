@@ -9,7 +9,7 @@ from pathlib import Path
 if not __debug__:
     raise SystemExit('Please run with assertions enabled, without -O.')
 
-rtl = (Path(__file__).resolve().parents[1] / 'rtl' / 'log8_product.sv').read_text(encoding='ascii')
+rtl = (Path(__file__).resolve().parents[1] / 'rtl' / 'legacy' / 'log8_product.sv').read_text(encoding='ascii')
 logs, exp = {0:127}, {}
 for line in rtl.splitlines():
     if m := re.search(r"4'h([0-9a-f]): exp2_q14 = 15'd(\d+);", line):
