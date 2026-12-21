@@ -1,11 +1,13 @@
 `timescale 1ns/1ps
 `default_nettype none
 
-module tb_matrix_regs;
+module tb_matrix_regs #(
+    parameter integer ELEM_BITS = 4
+);
     localparam [1:0] OKAY = 0, SLVERR = 2;
     logic clk, rst, core_present, done;
     logic [3:0] fault;
-    wire start, busy;
+    wire start, busy, wide_out;
     wire [63:0] a_addr, b_addr, c_addr;
     wire [31:0] m, n, k;
     logic [31:0] s_axil_awaddr, s_axil_wdata, s_axil_araddr;
@@ -16,7 +18,7 @@ module tb_matrix_regs;
     wire s_axil_arready, s_axil_rvalid;
     wire [1:0] s_axil_bresp, s_axil_rresp;
     wire [31:0] s_axil_rdata;
-    matrix_regs dut (.*);
+    matrix_regs #(.ELEM_BITS(ELEM_BITS)) dut (.*);
 
     integer launches;
     task automatic tick;
@@ -153,10 +155,26 @@ module tb_matrix_regs;
             c_addr !== 64'h5_00000004 || {m,n,k} !== {32'd6,32'd7,32'd8})
             $fatal(1, "Wrong register mapping");
 
+        write_word('h30, 0, SLVERR);
+        read_request('h30);
+        check_read('h1000 + ELEM_BITS, OKAY);
+        read_request('h2c);
+        check_read(0, OKAY);
+        write_word('h2c, 32'hffff_ffff, OKAY);
+        read_request('h2c);
+        check_read(1, OKAY);
+        send_data(0, 4'b1110);
+        send_addr('h2c);
+        response(OKAY);
+        if (wide_out !== 1) $fatal(1, "Masked FLAGS write changed output width");
+        write_word('h2c, 32'hffff_fffe, OKAY);
+        if (wide_out !== 0) $fatal(1, "FLAGS did not clear");
+        write_word('h2c, 1, OKAY);
+
         write_word(4, 1, SLVERR);
         write_word('h21, 1, SLVERR);
         write_word('h10020, 1, SLVERR);
-        read_request('h2c);
+        read_request('h34);
         check_read(0, SLVERR);
         send_data(1, 4'b1110);
         send_addr(0);
@@ -176,7 +194,8 @@ module tb_matrix_regs;
         status('h09);
         write_word(0, 1, SLVERR);
         write_word('h20, 9, SLVERR);
-        if (launches != 1 || m !== 6) $fatal(1, "Job changed while busy");
+        write_word('h2c, 0, SLVERR);
+        if (launches != 1 || m !== 6 || wide_out !== 1) $fatal(1, "Job changed while busy");
 
         // Complete while a read is stalled and a write is half received.
         read_request(4);
@@ -206,7 +225,7 @@ module tb_matrix_regs;
         rst = 1;
         tick();
         rst = 0;
-        if ({busy, start, s_axil_bvalid, s_axil_rvalid, m, n, k} !== 0)
+        if ({busy, start, s_axil_bvalid, s_axil_rvalid, m, n, k, wide_out} !== 0)
             $fatal(1, "Reset failed");
         status('h08);
         write_word('h28, 37, OKAY);

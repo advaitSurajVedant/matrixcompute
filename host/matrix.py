@@ -1,25 +1,36 @@
 """CPU helpers for the matrix processor. Callers own DMA mapping and synchronization."""
 
 import math
+import operator
 import struct
 import time
 
-TILE = 8
-CONTROL, STATUS = 0x00, 0x04
+TILE = 16
+CONTROL, STATUS, FLAGS, FORMAT = 0x00, 0x04, 0x2C, 0x30
 START = 1
 BUSY, DONE, ERROR, CORE_PRESENT = 1, 2, 4, 8
 
 
 def _tiles(length):
-    if type(length) is not int or not 1 <= length <= 4096:
-        raise ValueError("Each matrix dimension must be an integer in 1..4096")
+    if type(length) is not int or not 0 < length < 1 << 32:
+        raise ValueError("Each matrix dimension must be a positive uint32")
     return (length + TILE - 1) // TILE
 
 
-def buffer_sizes(m, n, k):
+def _tile_bytes(bits, wide=False):
+    if type(bits) is not int or bits not in (4, 8) or type(wide) is not bool:
+        raise ValueError("Expected bits=4 or 8 and a boolean wide flag")
+    return TILE * TILE * (32 if wide else bits) // 8
+
+
+def buffer_sizes(m, n, k, bits=4, wide=False):
     """Return the padded byte lengths of A[m,k], B[k,n] and C[m,n]."""
     tm, tn, tk = _tiles(m), _tiles(n), _tiles(k)
-    return tm * tk * 64, tk * tn * 64, tm * tn * 256
+    operand = _tile_bytes(bits)
+    sizes = tm * tk * operand, tk * tn * operand, tm * tn * _tile_bytes(bits, wide)
+    if max(sizes) > 1 << 64:
+        raise ValueError("Padded buffer exceeds the 64-bit address space")
+    return sizes
 
 
 def _tile_rows(rows, cols):
@@ -33,34 +44,49 @@ def _tile_rows(rows, cols):
             tile_start += TILE * TILE
 
 
-def pack_input(data: bytes, rows, cols, pad=0) -> bytes:
-    """Pack flat row-major bytes. Set pad to the operand format's zero encoding."""
-    size = _tiles(rows) * _tiles(cols) * 64
+def pack_input(data, rows, cols, bits=4) -> bytes:
+    """Tile flat signed integers, pad with zero, and place the first INT4 low."""
+    size = _tiles(rows) * _tiles(cols) * _tile_bytes(bits)
     if len(data) != rows * cols:
-        raise ValueError("Expected exactly one byte per input element")
-    result = bytearray([pad]) * size
+        raise ValueError("Expected one signed integer per input element")
+    result = bytearray(size)
+    limit = 1 << (bits - 1)
     for flat, tiled, width in _tile_rows(rows, cols):
-        result[tiled:tiled + width] = data[flat:flat + width]
+        for j in range(width):
+            value = operator.index(data[flat + j])
+            if not -limit <= value < limit:
+                raise ValueError(f"Element {flat + j} lies outside signed INT{bits}")
+            if bits == 4:
+                result[(tiled + j) // 2] |= (value & 15) << (4 * (j % 2))
+            else:
+                result[tiled + j] = value & 255
     return bytes(result)
 
 
-def unpack_output(data: bytes, rows, cols) -> list[int]:
-    """Crop the tiled result and return flat row-major signed 32-bit values."""
-    if len(data) != _tiles(rows) * _tiles(cols) * 256:
-        raise ValueError("Expected 256 bytes per output tile")
+def unpack_output(data: bytes, rows, cols, bits=4, wide=False) -> list[int]:
+    """Crop C to flat signed values. Wide jobs return little-endian INT32."""
+    if len(data) != _tiles(rows) * _tiles(cols) * _tile_bytes(bits, wide):
+        raise ValueError("Result length does not match the padded matrix and format")
     result = [0] * (rows * cols)
     for flat, tiled, width in _tile_rows(rows, cols):
-        result[flat:flat + width] = struct.unpack_from(f"<{width}i", data, tiled * 4)
+        if wide:
+            result[flat:flat + width] = struct.unpack_from(f"<{width}i", data, tiled * 4)
+        elif bits == 8:
+            result[flat:flat + width] = struct.unpack_from(f"<{width}b", data, tiled)
+        else:
+            for j in range(width):
+                raw = (data[(tiled + j) // 2] >> (4 * (j % 2))) & 15
+                result[flat + j] = raw - 16 if raw >= 8 else raw
     return result
 
 
-def submit(read32, write32, a_addr, b_addr, c_addr, m, n, k):
+def submit(read32, write32, a_addr, b_addr, c_addr, m, n, k, bits=4, wide=False):
     """Start one job with ordered read32(offset) and write32(offset, value) callbacks.
 
     Pass DMA byte addresses. Make inputs visible to the device before calling
     and keep all three buffers mapped until the device stops using them.
     """
-    sizes = buffer_sizes(m, n, k)
+    sizes = buffer_sizes(m, n, k, bits, wide)
     addresses = (a_addr, b_addr, c_addr)
     for base, size in zip(addresses, sizes):
         if type(base) is not int or base < 0 or base % 64 or base + size > 1 << 64:
@@ -74,17 +100,24 @@ def submit(read32, write32, a_addr, b_addr, c_addr, m, n, k):
         raise RuntimeError("Matrix processor is busy")
     if not status & CORE_PRESENT:
         raise RuntimeError("Multiply stage is absent")
+    if (read32(FORMAT) & 0xFFFF) != ((TILE << 8) | bits):
+        raise RuntimeError("Processor format differs from the requested tile size or precision")
     for offset, address in zip((0x08, 0x10, 0x18), addresses):
         write32(offset, address & 0xFFFFFFFF)
         write32(offset + 4, address >> 32)
     write32(0x20, m)
     write32(0x24, n)
     write32(0x28, k)
+    write32(FLAGS, int(wide))
     write32(CONTROL, START)
 
 
-def wait(read32, timeout_s=1.0):
-    """Poll for completion. A timeout leaves the job and its DMA buffers live."""
+def wait(read32, timeout_s=60.0):
+    """Poll for completion. Choose a timeout appropriate for the job size.
+
+    A software timeout does not cancel the job. After a timeout or fault, keep
+    DMA mappings live until the device is quiescent before reusing any buffers.
+    """
     if not math.isfinite(timeout_s) or timeout_s < 0:
         raise ValueError("Expected a finite, nonnegative timeout")
     deadline = time.monotonic() + timeout_s

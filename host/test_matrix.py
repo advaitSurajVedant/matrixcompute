@@ -5,28 +5,56 @@ from host.matrix import buffer_sizes, pack_input, submit, unpack_output, wait
 
 
 class HostInterface(unittest.TestCase):
+    @staticmethod
+    def read(offset):
+        return {0x04: 0x0A, 0x30: 0x1004}[offset]
+
     def test_buffer_sizes(self):
-        self.assertEqual(buffer_sizes(9, 17, 1), (128, 192, 1536))
-        self.assertEqual(buffer_sizes(4096, 4096, 4096), (1 << 24, 1 << 24, 1 << 26))
+        self.assertEqual(buffer_sizes(17, 33, 1), (256, 384, 768))
+        self.assertEqual(buffer_sizes(17, 33, 1, 8, True), (512, 768, 6144))
+        self.assertEqual(buffer_sizes(4097, 1, 1), (257 * 128, 128, 257 * 128))
+        self.assertEqual(buffer_sizes(1, 1, 0xFFFFFFFF), (1 << 35, 1 << 35, 128))
+        with self.assertRaises(ValueError):
+            buffer_sizes(0xFFFFFFFF, 0xFFFFFFFF, 1, wide=True)
 
-    def test_tiled_order_padding_and_crop(self):
-        raw = bytes(range(90))
-        packed = pack_input(raw, 9, 10, pad=0x7F)
-        self.assertEqual(len(packed), 256)
-        self.assertEqual(packed[:8], raw[:8])
-        self.assertEqual(packed[56:64], raw[70:78])
-        self.assertEqual(packed[64:72], raw[8:10] + b"\x7f" * 6)
-        self.assertEqual(packed[128:136], raw[80:88])
-        self.assertEqual(packed[192:], raw[88:90] + b"\x7f" * 62)
+    def test_nibbles_and_tile_order(self):
+        raw = [0] * (17 * 19)
+        raw[:4] = [-8, 7, -1, 0]
+        raw[16:19] = [2, -3, -7]
+        raw[16 * 19] = 5
+        raw[-1] = -2
+        packed = pack_input(raw, 17, 19)
+        expected = bytearray(512)
+        expected[:2] = b"\x78\x0f"
+        expected[128:130] = b"\xd2\x09"
+        expected[256] = 5
+        expected[385] = 14
+        self.assertEqual(packed, expected)
+        self.assertEqual(unpack_output(packed, 17, 19), raw)
 
-        result = struct.pack("<256i", *(x - 65 for x in packed))
-        self.assertEqual(unpack_output(result, 9, 10), [x - 65 for x in raw])
-        self.assertEqual(unpack_output(b"\x00\x00\x00\x80" + bytes(252), 1, 1), [-2147483648])
+    def test_round_trip(self):
+        for bits in (4, 8):
+            for rows, cols in [(1, 1), (16, 16), (17, 31), (33, 5), (1, 4099)]:
+                raw = [x % (1 << bits) - (1 << (bits - 1)) for x in range(rows * cols)]
+                packed = pack_input(raw, rows, cols, bits)
+                self.assertEqual(len(packed), buffer_sizes(rows, cols, 1, bits)[2])
+                self.assertEqual(unpack_output(packed, rows, cols, bits), raw)
+
+    def test_wide_signed_crop(self):
+        result = bytearray(2048)
+        struct.pack_into("<i", result, 0, -2147483648)
+        struct.pack_into("<i", result, 1024, 2147483647)
+        expected = [-2147483648] + [0] * 15 + [2147483647]
+        for bits in (4, 8):
+            self.assertEqual(unpack_output(result, 1, 17, bits, wide=True), expected)
 
     def test_bad_formats(self):
-        for dim in (0, 4097, 1.5):
+        for dim in (0, 1 << 32, 1.5):
             with self.assertRaises(ValueError):
                 buffer_sizes(1, dim, 1)
+        for value, bits in [(-9, 4), (8, 4), (-129, 8), (128, 8), (0, 16)]:
+            with self.assertRaises(ValueError):
+                pack_input([value], 1, 1, bits)
         with self.assertRaises(ValueError):
             pack_input(b"", 1, 1)
         with self.assertRaises(ValueError):
@@ -34,23 +62,38 @@ class HostInterface(unittest.TestCase):
 
     def test_register_order(self):
         writes = []
-        submit(lambda off: 0x0A, lambda *pair: writes.append(pair),
-               0x100000040, 0x200000080, 0x3000000C0, 9, 17, 1)
+        submit(self.read, lambda *pair: writes.append(pair),
+               0x100000040, 0x200000080, 0x3000000C0, 9, 17, 4097, wide=True)
         self.assertEqual(writes, [
             (0x08, 64), (0x0C, 1), (0x10, 128), (0x14, 2), (0x18, 192), (0x1C, 3),
-            (0x20, 9), (0x24, 17), (0x28, 1), (0x00, 1),
+            (0x20, 9), (0x24, 17), (0x28, 4097), (0x2C, 1), (0x00, 1),
         ])
+
+    def test_packed_c_can_feed_next_a(self):
+        for bits in (4, 8):
+            read = {0x04: 10, 0x30: 0x1000 | bits}.__getitem__
+            registers = {}
+            write = registers.__setitem__
+            submit(read, write, 0, 0x1000, 0x2000, 17, 19, 5, bits)
+            wait(read)
+            self.assertEqual(registers[0x2C], 0)
+            output = registers[0x18]
+            submit(read, write, output, 0x3000, 0x4000, 17, 3, 19, bits)
+            self.assertEqual(registers[0x08], 0x2000)
+            self.assertEqual(buffer_sizes(17, 19, 5, bits)[2], buffer_sizes(17, 3, 19, bits)[0])
 
     def test_ranges_and_rejections(self):
         end = 1 << 64
-        for address in (-64, 1, 64, 128, end - 192, end):
+        for address in (-64, 1, 64, 128, end - 64, end):
             with self.assertRaises(ValueError):
-                submit(lambda off: 8, self.fail, 0, 128, address, 9, 1, 1)
+                submit(self.read, self.fail, 0, 128, address, 9, 1, 1)
         # Both inputs can use the same memory. C ends at the last 64-bit byte.
-        submit(lambda off: 8, lambda *_: None, 64, 64, end - 256, 1, 1, 1)
+        submit(self.read, lambda *_: None, 64, 64, end - 128, 1, 1, 1)
         for status in (0, 9):
             with self.assertRaises(RuntimeError):
-                submit(lambda off: status, self.fail, 0, 64, 128, 1, 1, 1)
+                submit(lambda off: status, self.fail, 0, 128, 256, 1, 1, 1)
+        with self.assertRaisesRegex(RuntimeError, "format"):
+            submit(self.read, self.fail, 0, 256, 512, 1, 1, 1, bits=8)
 
     def test_poll(self):
         states = iter((9, 9, 10))

@@ -3,7 +3,9 @@
 
 // One job at a time. The argument registers are frozen from START through
 // completion. Reads and writes each have one independent response slot.
-module matrix_regs (
+module matrix_regs #(
+    parameter integer ELEM_BITS = 4
+) (
     input  wire clk,
     input  wire rst,
 
@@ -30,11 +32,13 @@ module matrix_regs (
     output logic        busy,
     output wire [63:0]  a_addr, b_addr, c_addr,
     output wire [31:0]  m, n, k,
+    output wire         wide_out,
     input  wire         core_present,
     input  wire         done,
     input  wire [3:0]   fault
 );
     localparam [31:0] CONTROL = 32'h00, STATUS = 32'h04;
+    localparam [31:0] FLAGS = 32'h2c, FORMAT = 32'h30;
     localparam [1:0] OKAY = 2'b00, SLVERR = 2'b10;
     localparam [3:0] NO_CORE = 4'd1;
 
@@ -46,6 +50,8 @@ module matrix_regs (
     assign m = args[8];
     assign n = args[9];
     assign k = args[10];
+    logic wide;
+    assign wide_out = wide;
 
     function automatic is_arg(input [31:0] addr);
         is_arg = (addr[1:0] == 0 && addr >= 32'h08 && addr <= 32'h28);
@@ -69,6 +75,10 @@ module matrix_regs (
             s_axil_rresp  <= OKAY;
             if (s_axil_araddr == STATUS)
                 s_axil_rdata <= status_word;
+            else if (s_axil_araddr == FLAGS)
+                s_axil_rdata <= {31'b0, wide};
+            else if (s_axil_araddr == FORMAT)
+                s_axil_rdata <= {16'b0, 8'd16, ELEM_BITS[7:0]};
             else if (is_arg(s_axil_araddr))
                 s_axil_rdata <= args[s_axil_araddr[5:2]];
             else begin
@@ -102,6 +112,7 @@ module matrix_regs (
             busy          <= 1'b0;
             finished      <= 1'b0;
             fault_code    <= '0;
+            wide          <= 1'b0;
             for (i = 2; i <= 10; i = i+1) args[i] <= '0;
         end else begin
             start <= 1'b0;
@@ -143,6 +154,9 @@ module matrix_regs (
                         finished   <= 1'b0;
                         fault_code <= '0;
                     end
+                end else if (addr == FLAGS) begin
+                    // Request a 32-bit result independently of the input format.
+                    if (strb[0]) wide <= data[0];
                 end else if (is_arg(addr)) begin
                     for (i = 0; i < 4; i = i+1)
                         if (strb[i]) args[addr[5:2]][i*8 +: 8] <= data[i*8 +: 8];

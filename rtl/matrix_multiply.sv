@@ -1,24 +1,27 @@
 `timescale 1ns/1ps
 `default_nettype none
 
-// Replace this body with the arithmetic pipeline. No latency is assumed.
-// Accept one 8x8 A/B tile pair on in_valid && in_ready. The pair belongs
-// to one output tile. Begin its reduction at first_k, finish at last_k.
-// Return exactly one 8x8 C tile per reduction. Hold it until out_ready.
-// The lowest bits hold the top-left element. All tiles are row-major.
-module matrix_multiply (
-    input  wire          clk,
-    input  wire          rst,       // synchronous, also flushes aborted jobs
-    output wire          present,   // tie high once implemented
+// Implement your arithmetic here. The scheduler handles all addresses,
+// input staging, edge masking, result packing and AXI writeback.
+// One input handshake transfers two 16x16 tiles in row-major order.
+// first_k starts the reduction. last_k ends it. They may both be high.
+// Produce ONE C tile per reduction. Hold it until out_valid && out_ready.
+// Latency is unrestricted. Accept inputs independently of out_ready.
+module matrix_multiply #(
+    parameter integer ELEM_BITS = 4
+) (
+    input  wire clk, rst,           // synchronous reset also flushes aborted jobs
+    output wire present,            // tie high once implemented
+    input  wire wide_out,           // 1 = INT32, 0 = requantize to ELEM_BITS
 
-    input  wire          in_valid,
-    output wire          in_ready,
-    input  wire [511:0]  a_tile, b_tile,
-    input  wire          first_k, last_k,
+    input  wire in_valid,
+    output wire in_ready,
+    input  wire [256*ELEM_BITS-1:0] a_tile, b_tile,
+    input  wire first_k, last_k,
 
-    output wire          out_valid,
-    input  wire          out_ready,
-    output wire [2047:0] c_tile
+    output wire out_valid,
+    input  wire out_ready,
+    output wire [8191:0] c_tile     // 256 lanes of 32 bits, lane 0 in low bits
 );
     // Fail START explicitly instead of returning fabricated products.
     assign present   = 1'b0;

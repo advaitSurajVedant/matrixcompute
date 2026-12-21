@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parent
 PRODUCT = "rtl/log8_product.sv"
 TILE = "rtl/log8_tile.sv"
 FRONTEND = ["rtl/matrix_regs.sv", "rtl/matrix_axi.sv", "rtl/matrix_inputs.sv",
+            "rtl/matrix_output.sv",
             "rtl/matrix_scheduler.sv", "rtl/matrix_processor.sv"]
 SHELL = "rtl/matrix_multiply.sv"
 BENCHES = {
@@ -17,6 +18,7 @@ BENCHES = {
     "tile": ("tb_log8_tile", [PRODUCT, TILE]),
     "regs": ("tb_matrix_regs", ["rtl/matrix_regs.sv"]),
     "processor": ("tb_matrix_processor", FRONTEND + ["tb/matrix_multiply_mock.sv"]),
+    "empty": ("tb_matrix_processor", FRONTEND + [SHELL]),
 }
 TOPS = ("log8_product", "int8_log_product", "log8_tile", "matrix_processor")
 
@@ -50,11 +52,16 @@ def simulate(selection, compile_only):
     for name, (tb, files) in BENCHES.items():
         if selection not in (name, "all"):
             continue
-        binary = "build/" + tb + ".vvp"
-        run("iverilog", "-g2012", "-Wall", "-s", tb, "-o", binary,
-            *files, "tb/" + tb + ".sv")
-        if not compile_only:
-            run("vvp", binary)
+        # Run the same fixture against both legal hardware builds.
+        for bits in ((4, 8) if name in ("regs", "processor") else (None,)):
+            params = [f"-P{tb}.ELEM_BITS={bits}"] if bits else []
+            suffix = f"_int{bits}" if bits else ""
+            binary = f"build/{name}{suffix}.vvp"
+            run("iverilog", "-g2012", "-Wall", "-s", tb, *params, "-o", binary,
+                *files, "tb/" + tb + ".sv")
+            if not compile_only:
+                args = ["+empty"] if name == "empty" else []
+                run("vvp", binary, *args)
 
 
 def synth(top, lanes, fpga):
