@@ -1,6 +1,8 @@
 `timescale 1ns/1ps
 `default_nettype none
 
+// Stand in for the CPU and a stalling AXI memory. Check every transfer,
+// including the final read fence, against independent matrix arithmetic.
 module tb_matrix_processor #(
     parameter integer A_BITS = 8,
     parameter integer B_BITS = 4,
@@ -44,7 +46,7 @@ module tb_matrix_processor #(
             #5 clk = 0;
             #1;
             cycles = cycles + 1;
-            if (cycles > 150000) $fatal(1, "Processor timeout");
+            if (cycles > 30000) $fatal(1, "Processor timeout");
         end
     endtask
 
@@ -289,6 +291,8 @@ module tb_matrix_processor #(
         logic [8191:0] sums, result;
         logic [511:0] expected;
         begin
+            $display("Job %0dx%0d x %0dx%0d, wide=%0d shift=%0d at clock %0d",m,k,k,n,wide,shift,cycles);
+            $fflush();
             mt = (m+15)/16; nt = (n+15)/16; kt = (k+15)/16;
             output_beats = wide ? 16 : A_BYTES/64;
             accepted = 0;

@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import time
 
 ROOT = Path(__file__).resolve().parent
 CORES = {"exact": 0, "direct": 1, "standard": 2}
@@ -38,7 +39,9 @@ if os.name == "nt":
 
 def run(*cmd):
     print("+", *cmd, flush=True)
+    start = time.monotonic()
     subprocess.run(cmd, cwd=ROOT, check=True)
+    print(f"  {time.monotonic()-start:.2f}s", flush=True)
 
 
 def need(*names):

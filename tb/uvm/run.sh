@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Run the tile-level UVM test in a separate Xcelium build for each DUT configuration.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"

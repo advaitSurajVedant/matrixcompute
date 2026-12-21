@@ -1,7 +1,9 @@
 `timescale 1ns/1ps
 `default_nettype none
 
-// Each encoder feeds a complete row or column.
+// Register the base-2 log magnitude once per row or column. Direct mode encodes
+// the whole operand with seven fractional bits, exact mode one digit with five.
+// A separate zero flag distinguishes zero from a magnitude of one, whose log is 0.
 module log_encode #(
     parameter integer BITS = 8,
     parameter integer DIRECT = 0
@@ -27,6 +29,7 @@ module log_encode #(
         wire signed [4:0] lo = {value[3], value[3:0]};
         wire signed [4:0] digit;
         if (BITS == 8) begin : split
+            // A negative low nibble subtracts 16, so carry one into the high digit.
             wire signed [4:0] hi = {value[7], value[7:4]} + {4'd0, value[3]};
             assign digit = high ? hi : lo;
         end else begin : single

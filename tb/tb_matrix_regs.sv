@@ -1,6 +1,8 @@
 `timescale 1ns/1ps
 `default_nettype none
 
+// Verify the CPU command registers in isolation. Exercise split AXI-Lite
+// writes, sticky completion, locked arguments and reset during a transfer.
 module tb_matrix_regs #(
     parameter integer ELEM_BITS = 4
 );

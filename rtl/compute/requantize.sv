@@ -1,6 +1,8 @@
 `timescale 1ns/1ps
 `default_nettype none
 
+// Convert one INT32 dot product to a signed output element. Round half
+// magnitudes away from zero before clamping to the destination range.
 module requantize #(parameter integer BITS = 8) (
     input  wire signed [31:0] value,
     input  wire [4:0] shift,
@@ -16,7 +18,9 @@ module requantize #(parameter integer BITS = 8) (
     assign result = clipped[BITS-1:0];
 endmodule
 
-// Share one row of shifters. Wide results bypass this stage.
+// Own the output handshake after the final product retires. Narrow mode
+// reuses 16 shifters over 16 clocks. Wide mode exposes the completed sums
+// immediately. Both paths keep the tile stable until the scheduler takes it.
 module tile_result #(parameter integer A_BITS = 8) (
     input  wire clk, rst, complete, wide_out,
     input  wire [4:0] shift,
@@ -29,7 +33,10 @@ module tile_result #(parameter integer A_BITS = 8) (
     logic [3:0] row_index;
     logic [256*A_BITS-1:0] narrow;
     wire [16*A_BITS-1:0] next_row;
-    wire [511:0] row_values = sums[row_index*512 +: 512];
+    wire [511:0] row_values = packing ? sums[row_index*512 +: 512] : '0;
+    wire [8191:0] expanded;
+    // Isolate the output bus while the running sums change every cycle.
+    assign c_tile = out_valid ? (wide_out ? sums : expanded) : '0;
 
     for (genvar j = 0; j < 16; j = j+1) begin : round_column
         requantize #(.BITS(A_BITS)) convert (
@@ -40,7 +47,7 @@ module tile_result #(parameter integer A_BITS = 8) (
     for (genvar i = 0; i < 256; i = i+1) begin : output_lanes
         wire signed [A_BITS-1:0] lane = narrow[i*A_BITS +: A_BITS];
         wire signed [31:0] extended = lane;
-        assign c_tile[i*32 +: 32] = wide_out ? sums[i*32 +: 32] : extended;
+        assign expanded[i*32 +: 32] = extended;
     end
 
     always_ff @(posedge clk) begin

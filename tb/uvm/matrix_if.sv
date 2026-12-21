@@ -1,3 +1,5 @@
+// The driver and monitor share these DUT pins. Check that stalled transfers stay
+// stable and that a reset clears any pending result on the next clock.
 interface matrix_if(input logic clk);
     import matrix_cfg::*;
 

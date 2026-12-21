@@ -1,6 +1,9 @@
 `timescale 1ns/1ps
 `default_nettype none
 
+// Hold all 256 dot products locally. One physical lane owns a bank of
+// 16/ROWS sums, selected by the delayed row-group tag. A first contribution
+// overwrites the old sum, so an aborted job needs no bulk register reset.
 module accumulator #(parameter integer ROWS = 16) (
     input  wire clk, rst, retire,
     input  wire [5:0] tag,

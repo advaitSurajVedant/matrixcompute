@@ -1,3 +1,5 @@
+// Split each requested reduction into input pairs with up to 16 valid K terms.
+// Exercise reset, signed limits and rounding ties before randomized tiles.
 class matrix_sequence extends uvm_sequence #(matrix_item);
     `uvm_object_utils(matrix_sequence)
 

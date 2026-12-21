@@ -1,9 +1,10 @@
 `timescale 1ns/1ps
 `default_nettype none
 
-// Loop order: output row i, output column j, reduction index p.
-// For each C[i,j] enqueue A[i,p] and B[p,j] in order. The multiply
-// pipeline owns the reduction and returns one complete output tile.
+// Split A[M,K] x B[K,N] into ceil(M/16) x ceil(N/16) output tiles.
+// For C[i,j], fetch A[i,p] and B[p,j] for every K block p. Only K's
+// final block can be short. Mask the final output edges at writeback.
+// The last read drains posted writes before DONE becomes visible.
 module matrix_scheduler #(
     parameter integer A_BITS = 8, B_BITS = 4
 ) (

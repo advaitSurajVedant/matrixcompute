@@ -1,8 +1,9 @@
 `timescale 1ns/1ps
 `default_nettype none
 
-// One completed tile. Flush padded rows and columns to zero so a narrow
-// result buffer can be used directly as a later layer's input.
+// Capture C once, zero unused edge lanes and select a 512-bit write beat.
+// The arithmetic core has already rounded and saturated narrow results.
+// The host crops this padded tile layout back to the requested M x N.
 module matrix_output #(
     parameter integer ELEM_BITS = 4
 ) (

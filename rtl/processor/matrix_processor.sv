@@ -1,8 +1,9 @@
 `timescale 1ns/1ps
 `default_nettype none
 
-// Single-clock accelerator. AXI4-Lite carries commands. The 512-bit
-// AXI4 requester moves tiles in a flat DMA-visible address space.
+// One CPU command computes A[M,K] x B[K,N]. The register bank holds
+// the descriptor while the scheduler owns DMA and the tile queues.
+// CORE, operand widths and physical rows are fixed when the design is built.
 module matrix_processor #(
     parameter integer A_BITS = 8, B_BITS = 4, CORE = 0, ROWS = 16
 ) (

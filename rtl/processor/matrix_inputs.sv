@@ -1,8 +1,9 @@
 `timescale 1ns/1ps
 `default_nettype none
 
-// Two banks. The loader reserves a free bank before requesting A and
-// publishes it only after B arrives. The reader sees complete pairs.
+// Two-entry FIFO between memory and compute. Write A then B into one bank
+// while the other can be consumed. Capture the K tail and reduction flags
+// with each pair because the scheduler can advance ahead of the array.
 module matrix_inputs #(
     parameter integer A_BITS = 8, B_BITS = 4
 ) (

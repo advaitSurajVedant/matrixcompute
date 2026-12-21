@@ -1,6 +1,10 @@
 `timescale 1ns/1ps
 `default_nettype none
 
+// Schedule one 16x16 A/B pair on ROWS physical rows. Each issue broadcasts
+// one column of A and one row of B. The exact core revisits the same K
+// position for each digit pair. A new pair may replace the old on its last issue.
+// After last_k, wait for C to be consumed before reusing the accumulators.
 module tile_issue #(
     parameter integer A_BITS = 8, B_BITS = 4, CORE = 0, ROWS = 16
 ) (

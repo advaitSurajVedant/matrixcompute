@@ -1,7 +1,9 @@
 `timescale 1ns/1ps
 `default_nettype none
 
-// One ROWS-by-16 outer product per issue. Terms and tags retire in order.
+// Broadcast one A column and one B row to a ROWS-by-16 grid each valid cycle.
+// Each lane returns a signed 32-bit term for its output accumulator. The exact
+// log core emits one shifted digit product per issue, the other cores a full product.
 module matrix_array #(
     parameter integer A_BITS = 8,
     parameter integer B_BITS = 4,
@@ -25,6 +27,7 @@ module matrix_array #(
         initial $fatal(1, "Invalid matrix_array configuration");
     end
 
+    // Tags follow the selected datapath. Only valid bits need clearing on reset.
     logic [STAGES-1:0] valid;
     logic [5:0] tag [0:STAGES-1];
     integer stage;
@@ -54,6 +57,7 @@ module matrix_array #(
         wire [9:0] a_q [0:ROWS-1], b_q [0:15];
         wire [ROWS-1:0] a_negative, a_zero;
         wire [15:0] b_negative, b_zero;
+        // Bit 0 selects A's high digit, bit 1 selects B's. Delay both with the encoders.
         logic [1:0] encoded_part;
         always_ff @(posedge clk)
             encoded_part <= part;

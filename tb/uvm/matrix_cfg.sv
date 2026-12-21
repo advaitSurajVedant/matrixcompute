@@ -11,6 +11,7 @@
   `define MATRIX_ROWS 16
 `endif
 
+// Shared build parameters keep the DUT ports and the UVM tile types in sync.
 package matrix_cfg;
     localparam int CORE   = `MATRIX_CORE;
     localparam int A_BITS = `MATRIX_A_BITS;

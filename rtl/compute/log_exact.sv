@@ -1,7 +1,8 @@
 `timescale 1ns/1ps
 `default_nettype none
 
-// One signed digit product. The accumulator combines the shifted terms.
+// Add two five-fractional-bit log codes, then decode the signed digit product.
+// For magnitudes 1 through 8, each reachable sum maps to exactly one product.
 module log_exact (
     input  wire clk,
     input  wire [6:0] a_log, b_log,
@@ -26,6 +27,7 @@ module log_exact (
     wire signed [7:0] product = suppress ? 8'sd0 : (negate ? -absolute : absolute);
     wire signed [31:0] extended = {{24{product[7]}}, product};
 
+    // Each high digit contributes a factor of 16 before the accumulator adds the terms.
     always_ff @(posedge clk) begin
         case (digits)
             2'b00:   term <= extended;

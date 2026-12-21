@@ -1,9 +1,9 @@
 `timescale 1ns/1ps
 `default_nettype none
 
-// One aligned 64-byte transfer per request, with one transfer in flight.
-// The caller holds the request until req_valid && req_ready and must
-// consume the single-cycle response. Writes complete on B, not on W.
+// Convert scheduler requests to the AXI4 master used for PCIM. Each
+// transaction moves one aligned 64-byte beat. AW and W can stall separately.
+// Return one response pulse after read data or write acknowledgement.
 module matrix_axi (
     input  wire         clk,
     input  wire         rst,

@@ -6,7 +6,9 @@ One command computes `A[M,K] × B[K,N] → C[M,N]`. The CPU supplies buffer addr
 
 ## Design
 
-16×16 tiles keep the memory layout fixed for rectangular jobs. INT8 activations preserve more dynamic range, while INT4 weights halve weight traffic relative to INT8. One mixed tile pair occupies six 512-bit beats. INT32 accumulators preserve the dot product before optional rounding and saturation.
+Only the inner dimensions must match. For `17×35 × 35×33`, the scheduler makes six 16×16 output tiles. Each uses 16 + 16 + 3 valid K terms. The host returns the logical 17×33 result.
+
+The array broadcasts one A column and one B row to stationary accumulators. The 16×16 build shares 32 input encoders across 256 lanes without a systolic fill delay. INT8 activations preserve more dynamic range, while INT4 weights halve weight traffic relative to INT8. One mixed tile pair occupies six 512-bit beats. INT32 accumulators preserve the dot product before optional rounding and saturation.
 
 | Core | Arithmetic |
 | --- | --- |

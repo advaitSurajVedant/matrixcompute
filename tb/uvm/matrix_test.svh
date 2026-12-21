@@ -1,3 +1,4 @@
+// Route sequence items to the driver and observed transfers to the scoreboard.
 class matrix_env extends uvm_env;
     `uvm_component_utils(matrix_env)
     uvm_sequencer #(matrix_item) seqr;
@@ -24,6 +25,7 @@ class matrix_env extends uvm_env;
     endfunction
 endclass
 
+// Run the sequence, allow the final result to drain and fail on UVM errors.
 class matrix_test extends uvm_test;
     `uvm_component_utils(matrix_test)
     matrix_env env;

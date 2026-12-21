@@ -1,5 +1,6 @@
 `include "uvm_macros.svh"
 
+// Compile the matrix test and its components together, in dependency order.
 package matrix_uvm_pkg;
     import uvm_pkg::*;
     import matrix_cfg::*;

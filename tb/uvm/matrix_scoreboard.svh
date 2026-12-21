@@ -1,3 +1,5 @@
+// Accumulate accepted pairs until last_k, then check every C lane on transfer.
+// Use integer products for both exact cores and rounded real logs for direct.
 class matrix_scoreboard extends uvm_scoreboard;
     `uvm_component_utils(matrix_scoreboard)
     uvm_analysis_imp #(matrix_item, matrix_scoreboard) observed;

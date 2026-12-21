@@ -1,6 +1,8 @@
 `timescale 1ns/1ps
 `default_nettype none
 
+// Sweep all signed operand pairs through one array row, 16 B values per issue.
+// Check the data, tag and valid timing across consecutive inputs, gaps and reset.
 module tb_matrix_array #(
     parameter integer A_BITS = 8,
     parameter integer B_BITS = 4,
@@ -24,6 +26,7 @@ module tb_matrix_array #(
 
     matrix_array #(.A_BITS(A_BITS), .B_BITS(B_BITS), .CORE(CORE), .ROWS(1)) dut (.*);
 
+    // Use real arithmetic to check the direct core independently of its lookup tables.
     function automatic integer log_code(input integer x);
         integer magnitude;
         begin
@@ -45,6 +48,7 @@ module tb_matrix_array #(
         end
     endfunction
 
+    // Combine shifted digit terms before comparing with an ordinary signed product.
     integer checked;
     integer partial [0:15];
     task automatic score(input integer x, input integer base, input integer digit);
@@ -64,6 +68,7 @@ module tb_matrix_array #(
         end
     endtask
 
+    // Delay the inputs for the expected latency so a late result cannot pass unnoticed.
     logic [3:0] pending;
     logic [5:0] tags [0:3];
     integer xs [0:3], bases [0:3], digits [0:3];

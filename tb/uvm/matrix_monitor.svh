@@ -1,3 +1,5 @@
+// Sample rising-edge transfers and send a fresh item to the scoreboard for each
+// handshake or reset. Track tile shapes, output formats and backpressure.
 class matrix_monitor extends uvm_monitor;
     `uvm_component_utils(matrix_monitor)
     virtual matrix_if bus;

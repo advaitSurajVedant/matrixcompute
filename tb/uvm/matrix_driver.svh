@@ -1,3 +1,5 @@
+// Drive each pair on a falling edge and hold it until a rising-edge handshake.
+// After the last pair, apply the requested output stalls before accepting C.
 class matrix_driver extends uvm_driver #(matrix_item);
     `uvm_component_utils(matrix_driver)
     virtual matrix_if bus;

@@ -1,5 +1,7 @@
 `timescale 1ns/1ps
 
+// Connect the selected matrix_multiply core to the UVM test through one
+// virtual interface. The watchdog catches a missing handshake.
 module tb_matrix_uvm;
     import uvm_pkg::*;
     import matrix_cfg::*;

@@ -59,10 +59,10 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y iverilog yosys
       - name: Rectangular and vector inputs
         run: |
-          python3 bench/compare.py --sim-only --rows 2 --m 17 --k 35 --n 33
-          python3 bench/compare.py --sim-only --rows 1 --m 1 --k 17 --n 7
+          timeout 75 python3 bench/compare.py --sim-only --rows 2 --m 17 --k 35 --n 33
+          timeout 75 python3 bench/compare.py --sim-only --rows 1 --m 1 --k 17 --n 7
       - name: Compare 256 lanes
-        run: python3 bench/compare.py
+        run: timeout 420 python3 bench/compare.py
       - uses: actions/upload-artifact@v4
         with:
           name: matrix-comparison

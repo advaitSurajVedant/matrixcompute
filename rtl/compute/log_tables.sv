@@ -2,6 +2,7 @@
 `timescale 1ns/1ps
 `default_nettype none
 
+// Encode a nonzero digit magnitude x as round(32 * log2(x)).
 module matrix_log5 (
     input  wire  [3:0] addr,
     output logic [6:0] data
@@ -21,6 +22,7 @@ module matrix_log5 (
     end
 endmodule
 
+// Decode a sum of two digit codes into the exact product magnitude.
 module matrix_exp5 (
     input  wire  [7:0] addr,
     output logic [6:0] data
@@ -62,6 +64,7 @@ module matrix_exp5 (
     end
 endmodule
 
+// Encode a nonzero whole operand magnitude x as round(128 * log2(x)).
 module matrix_log7 (
     input  wire  [7:0] addr,
     output logic [9:0] data
@@ -201,6 +204,7 @@ module matrix_log7 (
     end
 endmodule
 
+// Convert the fractional log code F to floor(2^(F/128) * 2^14) before shifting.
 module matrix_exp7 (
     input  wire  [6:0] addr,
     output logic [14:0] data

@@ -1,3 +1,5 @@
+// One input tile pair, output tile or reset. The driver uses gap and stall to
+// time transfers, while the monitor records what the DUT actually accepted.
 class matrix_item extends uvm_sequence_item;
     `uvm_object_utils(matrix_item)
 

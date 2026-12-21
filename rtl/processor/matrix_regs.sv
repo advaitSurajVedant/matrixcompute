@@ -1,8 +1,9 @@
 `timescale 1ns/1ps
 `default_nettype none
 
-// One job at a time. The argument registers are frozen from START through
-// completion. Reads and writes each have one independent response slot.
+// CPU command slot on AXI4-Lite. START locks the descriptor through DMA
+// completion. Sticky status allows polling. FORMAT identifies the build,
+// while FLAGS selects wide output or a rounded right shift per job.
 module matrix_regs #(
     parameter integer A_BITS = 8, B_BITS = 4, CORE = 0
 ) (
