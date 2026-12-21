@@ -4,7 +4,7 @@
 // Schedule one 16x16 A/B pair on ROWS physical rows. Each issue broadcasts
 // one column of A and one row of B. The exact core revisits the same K
 // position for each digit pair. A new pair may replace the old on its last issue.
-// After last_k, wait for C to be consumed before reusing the accumulators.
+// The next reduction may load on the same edge that transfers the old C.
 module tile_issue #(
     parameter integer A_BITS = 8, B_BITS = 4, CORE = 0, ROWS = 16
 ) (
@@ -35,7 +35,8 @@ module tile_issue #(
     wire end_group = last_digit && k == end_k;
     wire end_pair = end_group && group_id == GROUPS-1;
     wire take = in_valid && in_ready;
-    assign in_ready = !rst && !waiting && (!active || (end_pair && !last_pair));
+    assign in_ready = !rst && (!waiting || consumed) &&
+                      (!active || (end_pair && !last_pair));
     assign issue = active && !rst;
     assign part = digit;
     // Clear each row group on its first contribution. Finish after the last retires.

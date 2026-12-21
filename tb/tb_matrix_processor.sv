@@ -9,7 +9,7 @@ module tb_matrix_processor #(
     parameter integer CORE = 0,
     parameter integer ROWS = 16,
     parameter integer INPUT_DEPTH = 8, OUTPUT_DEPTH = 1,
-    parameter integer MAX_READ_OUTSTANDING = 16, MAX_WRITE_OUTSTANDING = 16
+    parameter integer MAX_READ_OUTSTANDING = 16, MAX_WRITE_OUTSTANDING = 24
 );
     localparam integer A_BYTES = 32*A_BITS;
     localparam integer B_BYTES = 32*B_BITS;
@@ -49,7 +49,7 @@ module tb_matrix_processor #(
 
     logic profile, trace_enabled;
     integer read_delay, write_delay, read_gap, write_gap;
-    integer output_wait, between_tiles, last_result, ar_count, peak_input, peak_output;
+    integer output_wait, handoffs, between_tiles, last_result, ar_count, peak_input, peak_output;
 
     // Ordered AXI memory. Keep independent address, data and response queues so
     // prefetch can continue during writes and either half of a write can stall.
@@ -302,6 +302,7 @@ module tb_matrix_processor #(
                          first_issue, first_result, reads, writes);
                 $display("  peak_ar=%0d peak_aw=%0d input_wait=%0d output_wait=%0d write_issue_overlap=%0d",
                          peak_reads, peak_writes, starved, output_wait, overlap);
+                $display("  handoffs=%0d", handoffs);
                 $display("  ar=%0d aw=%0d between_tiles=%0d last_result=%0d peak_input=%0d peak_output=%0d",
                          ar_count, aw_count, between_tiles, last_result, peak_input, peak_output);
             end

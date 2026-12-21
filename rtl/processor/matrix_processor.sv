@@ -7,7 +7,7 @@
 module matrix_processor #(
     parameter integer A_BITS = 8, B_BITS = 4, CORE = 0, ROWS = 16,
     parameter integer INPUT_DEPTH = 8, OUTPUT_DEPTH = 1,
-    parameter integer MAX_READ_OUTSTANDING = 16, MAX_WRITE_OUTSTANDING = 16
+    parameter integer MAX_READ_OUTSTANDING = 16, MAX_WRITE_OUTSTANDING = 24
 ) (
     input  wire clk,
     input  wire rst,

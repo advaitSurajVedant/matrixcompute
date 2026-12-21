@@ -3,7 +3,7 @@
 
 // Bridge complete 16x16 tiles to the pipelined outer-product array.
 // Issue each K slice, accumulate retiring terms by their tags, then return
-// exactly one C tile. Ready on the result channel never gates operand issue.
+// one C tile. Accepting C frees the accumulator for the next reduction.
 module matrix_multiply #(
     parameter integer A_BITS = 8, B_BITS = 4, CORE = 0, ROWS = 16
 ) (

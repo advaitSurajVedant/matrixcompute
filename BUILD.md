@@ -25,7 +25,7 @@ Start with `wide=True` for INT32 sums. Set it explicitly for sizing, submission,
 | `INPUT_DEPTH` | Reserved or ready A/B pairs | 8 |
 | `OUTPUT_DEPTH` | C tile slots, 1 KiB each | 1 |
 | `MAX_READ_OUTSTANDING` | Tagged reads in flight | 16 |
-| `MAX_WRITE_OUTSTANDING` | Bursts in flight across C tiles | 16 |
+| `MAX_WRITE_OUTSTANDING` | Bursts in flight across C tiles | 24 |
 
 All queue depths and outstanding limits are positive build-time integers. They do not change the host interface. Eight pairs normally generate 16 read bursts. One wide tile normally generates four write bursts.
 

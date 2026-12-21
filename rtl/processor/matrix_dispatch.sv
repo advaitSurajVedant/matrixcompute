@@ -24,6 +24,7 @@ module matrix_dispatch (
     assign out_ready = running && output_space;
     assign capture = out_valid && out_ready;
 
+    // On simultaneous capture and pop the output FIFO samples the old tag.
     always_ff @(posedge clk) begin
         if (pop && first_k) begin
             result_addr <= pair_dest;

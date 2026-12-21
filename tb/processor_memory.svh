@@ -107,7 +107,7 @@ always @(posedge clk) begin : memory
         aw_count = 0; w_count = 0; b_count = 0; checked_w = 0;
         inflight = 0; peak_reads = 0; peak_writes = 0;
         busy_clocks = 0; issue_clocks = 0; first_result = 0;
-        starved = 0; output_wait = 0; overlap = 0;
+        starved = 0; output_wait = 0; overlap = 0; handoffs = 0;
         ar_count = 0; between_tiles = 0; last_result = 0;
         peak_input = 0; peak_output = 0;
         next_read = 0; next_write <= 0;
@@ -200,6 +200,7 @@ always @(posedge clk) begin : memory
             if (issue_clocks == 0) first_issue = busy_clocks;
             issue_clocks = issue_clocks+1;
         end
+        if (dut.capture && dut.pop) handoffs = handoffs+1;
         if (dut.capture) begin
             if (first_result == 0) first_result = busy_clocks;
             last_result = busy_clocks;

@@ -22,7 +22,7 @@ class Build:
     input_depth: int = 8
     output_depth: int = 1
     read_limit: int = 16
-    write_limit: int = 16
+    write_limit: int = 24
 
 
 @dataclass(frozen=True)
@@ -57,14 +57,14 @@ def cases():
     for gap in (0, 1, 3):
         yield "read_gap", Build(), Job(k=192, read_gap=gap)
         yield "write_gap", Build(), Job(n=96, write_gap=gap)
-    for depth in (1, 2, 4, 8):
+    for depth in (1, 2, 4, 8, 16):
         yield "inputs", Build(input_depth=depth), Job(k=192, read_delay=64)
-    for limit in (1, 4, 8, 16):
+    for limit in (1, 4, 8, 16, 32):
         yield "reads", Build(read_limit=limit), Job(k=192, read_delay=64)
     for depth in (1, 2, 4):
         yield "overlap", Build(output_depth=depth), Job(k=64, n=32)
         yield "outputs", Build(output_depth=depth), Job(n=96, write_delay=96)
-    for limit in (1, 4, 8, 16, 32):
+    for limit in (1, 4, 8, 16, 24, 32):
         yield "writes", Build(write_limit=limit), Job(n=96, write_delay=96)
     for packed in (False, True):
         yield "pack", Build(), Job(k=64, packed=packed)
@@ -110,6 +110,15 @@ def measure(binary, build, job):
         raise SystemExit(f"Unexpected issue or transfer counts for {build} {job}: {output}")
     if stats["peak_input"] > build.input_depth or stats["peak_output"] > build.output_depth:
         raise SystemExit(f"Queue overflow for {build} {job}")
+    if tiles == 1 and kt == 1 and not job.packed:
+        if stats["ar"] != 3 + job.split_a or stats["aw"] != 4 + job.split_c:
+            raise SystemExit(f"Unexpected 4 KiB split for {job}")
+    if job == Job(k=64, n=32):
+        if stats["handoffs"] != 1 or stats["write_issue_overlap"] != 16:
+            raise SystemExit(f"Lost tile handoff or write overlap for {build}")
+    if job == Job(n=96, write_delay=96) and build.write_limit >= 24:
+        if stats["peak_aw"] <= 4 or stats["output_wait"] or stats["handoffs"] != tiles-1:
+            raise SystemExit(f"Write responses blocked a tile for {build}")
     macs = job.m*job.k*job.n
     actual = (stats["reads"]-1)*64
     unique = kt*(mt*256 + nt*128)

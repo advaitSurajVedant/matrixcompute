@@ -3,9 +3,10 @@
 
 // Drain the output FIFO head in ordered, full-width bursts. Reserve one credit
 // for the active burst and return it only when its B response arrives.
-// A fault stops new launches. Both halves of an active burst still finish.
+// Block launches on a bad B. Completion drops enable on the following clock.
+// Both halves of an active burst still finish.
 module matrix_write_dma #(
-    parameter integer MAX_WRITE_OUTSTANDING = 16
+    parameter integer MAX_WRITE_OUTSTANDING = 24
 ) (
     input  wire         clk, rst, enable,
     input  wire         tile_valid, tile_final,
@@ -35,7 +36,6 @@ module matrix_write_dma #(
     localparam integer COUNT_BITS = $clog2(MAX_WRITE_OUTSTANDING + 1);
     logic [COUNT_BITS-1:0] posted;
     logic [4:0] issued;
-    logic failed;
 
     // issued is the exclusive end of the current burst, measured in tile beats.
     wire [63:0] next_addr = tile_addr + {53'd0, issued, 6'd0};
@@ -67,22 +67,20 @@ module matrix_write_dma #(
     // can be replaced. Keep tracking its responses, including errors, across
     // tile boundaries. Only the final tile waits for every B before the fence.
     wire last_response = !active && posted == 1 && ack;
-    assign tile_done = enable && tile_valid && !failed && !error && issued == tile_beats &&
+    assign tile_done = enable && tile_valid && !error && issued == tile_beats &&
                        (tile_final ? last_response : sent);
-    wire launch = enable && !failed && !error && tile_valid && remaining != 0 &&
+    wire launch = enable && !error && tile_valid && remaining != 0 &&
                   (!active || sent) && next_posted < MAX_WRITE_OUTSTANDING;
 
     always_ff @(posedge clk) begin
         if (rst) begin
             posted        <= 0;
-            failed        <= 0;
             issued        <= 0;
             beat          <= 0;
             m_axi_awvalid <= 0;
             m_axi_wvalid  <= 0;
         end else begin
             posted <= next_posted;
-            if (error) failed <= 1;
             if (m_axi_awvalid && m_axi_awready) m_axi_awvalid <= 0;
             if (send_w) begin
                 beat <= beat + 1'b1;

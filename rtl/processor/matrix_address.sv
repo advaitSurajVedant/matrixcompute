@@ -1,8 +1,8 @@
 `timescale 1ns/1ps
 `default_nettype none
 
-// Walk C[i,j] in row-major order. Each accepted descriptor reserves storage
-// for the next pair A[i,p], B[p,j]. Pointers freeze when the FIFO is full.
+// Walk C[i,j] in row-major order. Hold A[i,p], B[p,j] and the C tag
+// until the scheduler has handed both operand requests to the read DMA.
 module matrix_address #(
     parameter integer A_BITS = 8, B_BITS = 4
 ) (
