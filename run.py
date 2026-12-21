@@ -1,4 +1,4 @@
-"""Build the pre-encoded Log8 lane, the INT8 wrapper or the matrix tile."""
+"""Build the matrix processor frontend or the standalone Log8 experiments."""
 import argparse
 import os
 from pathlib import Path
@@ -9,8 +9,16 @@ import sys
 ROOT = Path(__file__).resolve().parent
 PRODUCT = "rtl/log8_product.sv"
 TILE = "rtl/log8_tile.sv"
-BENCHES = {"product": [PRODUCT], "tile": [PRODUCT, TILE]}
-TOPS = ("log8_product", "int8_log_product", "log8_tile")
+FRONTEND = ["rtl/matrix_regs.sv", "rtl/matrix_axi.sv", "rtl/matrix_inputs.sv",
+            "rtl/matrix_scheduler.sv", "rtl/matrix_processor.sv"]
+SHELL = "rtl/matrix_multiply.sv"
+BENCHES = {
+    "product": ("tb_log8_product", [PRODUCT]),
+    "tile": ("tb_log8_tile", [PRODUCT, TILE]),
+    "regs": ("tb_matrix_regs", ["rtl/matrix_regs.sv"]),
+    "processor": ("tb_matrix_processor", FRONTEND + ["tb/matrix_multiply_mock.sv"]),
+}
+TOPS = ("log8_product", "int8_log_product", "log8_tile", "matrix_processor")
 
 # Also discover a MINGW64 installation from plain Windows PowerShell.
 if os.name == "nt":
@@ -39,10 +47,9 @@ def simulate(selection, compile_only):
     need("iverilog")
     if not compile_only:
         need("vvp")
-    for name, files in BENCHES.items():
+    for name, (tb, files) in BENCHES.items():
         if selection not in (name, "all"):
             continue
-        tb = "tb_log8_" + name
         binary = "build/" + tb + ".vvp"
         run("iverilog", "-g2012", "-Wall", "-s", tb, "-o", binary,
             *files, "tb/" + tb + ".sv")
@@ -56,7 +63,11 @@ def synth(top, lanes, fpga):
     tag += "_xcup" if fpga else "_generic"
     files = PRODUCT
     commands = []
-    if top == "log8_tile":
+    if top == "matrix_processor":
+        files = " ".join(FRONTEND + [SHELL])
+        # Keep the whole control/data path when the empty shell ties present low.
+        commands.append("blackbox matrix_multiply")
+    elif top == "log8_tile":
         files += " " + TILE
         commands.append("chparam -set P " + str(lanes) + " " + top)
     commands.insert(0, "read_verilog -sv " + files)
@@ -87,6 +98,8 @@ def main():
             print(name + ":", shutil.which(name) or "missing")
         return
     (ROOT / "build").mkdir(exist_ok=True)
+    if args.action == "test":
+        run(sys.executable, "-m", "unittest", "discover", "-s", "host")
     if args.action in ("model", "test"):
         run(sys.executable, "model/check_log8.py")
     if args.action in ("compile", "sim", "test"):

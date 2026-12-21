@@ -2,7 +2,7 @@ name: RTL checks
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, matrixcompute]
   pull_request:
 
 permissions:
@@ -22,6 +22,8 @@ jobs:
           sudo apt-get install -y iverilog yosys
       - name: Model and clocked tests
         run: python3 run.py test
+      - name: Check processor with multiply stage black-boxed
+        run: python3 run.py synth --top matrix_processor
       - name: Check synthesized tile
         run: python3 run.py synth --p 2
       - name: FPGA mapping smoke test
