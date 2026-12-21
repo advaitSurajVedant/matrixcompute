@@ -7,13 +7,13 @@ from host.matrix import buffer_sizes, pack_input, prepare, submit, unpack_output
 class HostInterface(unittest.TestCase):
     @staticmethod
     def read(offset):
-        return {0x04: 0x0A, 0x30: 0x1004}[offset]
+        return {0x04: 0x0A, 0x30: 0x041008}[offset]
 
     def test_buffer_sizes(self):
-        self.assertEqual(buffer_sizes(17, 33, 1), (256, 384, 768))
-        self.assertEqual(buffer_sizes(17, 33, 1, 8, True), (512, 768, 6144))
-        self.assertEqual(buffer_sizes(4097, 1, 1), (257 * 128, 128, 257 * 128))
-        self.assertEqual(buffer_sizes(1, 1, 0xFFFFFFFF), (1 << 35, 1 << 35, 128))
+        self.assertEqual(buffer_sizes(17, 33, 1), (512, 384, 1536))
+        self.assertEqual(buffer_sizes(17, 33, 1, 8, True, 8), (512, 768, 6144))
+        self.assertEqual(buffer_sizes(4097, 1, 1), (257 * 256, 128, 257 * 256))
+        self.assertEqual(buffer_sizes(1, 1, 0xFFFFFFFF), (1 << 36, 1 << 35, 256))
         with self.assertRaises(ValueError):
             buffer_sizes(0xFFFFFFFF, 0xFFFFFFFF, 1, wide=True)
 
@@ -23,14 +23,14 @@ class HostInterface(unittest.TestCase):
         raw[16:19] = [2, -3, -7]
         raw[16 * 19] = 5
         raw[-1] = -2
-        packed = pack_input(raw, 17, 19)
+        packed = pack_input(raw, 17, 19, bits=4)
         expected = bytearray(512)
         expected[:2] = b"\x78\x0f"
         expected[128:130] = b"\xd2\x09"
         expected[256] = 5
         expected[385] = 14
         self.assertEqual(packed, expected)
-        self.assertEqual(unpack_output(packed, 17, 19), raw)
+        self.assertEqual(unpack_output(packed, 17, 19, bits=4), raw)
 
     def test_round_trip(self):
         for bits in (4, 8):
@@ -73,6 +73,17 @@ class HostInterface(unittest.TestCase):
         with self.assertRaises(ValueError):
             prepare([], b)
 
+    def test_default_job_matches_processor(self):
+        job = prepare([[127, -128]], [[-8], [7]])
+        sa, sb, sc = buffer_sizes(job.m, job.n, job.k)
+        self.assertEqual((sa, sb, sc), (len(job.a), len(job.b), 256))
+        self.assertEqual(job.a[:2], b"\x7f\x80")
+        self.assertEqual((job.b[0], job.b[8]), (8, 7))
+        regs = {}
+        submit(self.read, regs.__setitem__, 0, sa, sa+sb, job.m, job.n, job.k)
+        self.assertEqual((regs[0x2C], regs[0x00]), (0, 1))
+        self.assertEqual(unpack_output(b"\x80" + bytes(sc-1), 1, 1), [-128])
+
     def test_mixed_width_command(self):
         self.assertEqual(buffer_sizes(17, 33, 35, 8, True, 4), (1536, 1152, 6144))
         registers = {4: 10, 0x30: 0x01041008}
@@ -94,7 +105,7 @@ class HostInterface(unittest.TestCase):
 
     def test_packed_c_can_feed_next_a(self):
         for bits in (4, 8):
-            read = {0x04: 10, 0x30: 0x1000 | bits}.__getitem__
+            read = {0x04: 10, 0x30: (4 << 16) | 0x1000 | bits}.__getitem__
             registers = {}
             write = registers.__setitem__
             submit(read, write, 0, 0x1000, 0x2000, 17, 19, 5, bits)
@@ -111,12 +122,12 @@ class HostInterface(unittest.TestCase):
             with self.assertRaises(ValueError):
                 submit(self.read, self.fail, 0, 128, address, 9, 1, 1)
         # Both inputs can use the same memory. C ends at the last 64-bit byte.
-        submit(self.read, lambda *_: None, 64, 64, end - 128, 1, 1, 1)
+        submit(self.read, lambda *_: None, 64, 64, end - 256, 1, 1, 1)
         for status in (0, 9):
             with self.assertRaises(RuntimeError):
                 submit(lambda off: status, self.fail, 0, 128, 256, 1, 1, 1)
         with self.assertRaisesRegex(RuntimeError, "format"):
-            submit(self.read, self.fail, 0, 256, 512, 1, 1, 1, bits=8)
+            submit(self.read, self.fail, 0, 256, 512, 1, 1, 1, bits=4)
 
     def test_poll(self):
         states = iter((9, 9, 10))

@@ -22,6 +22,8 @@ module matrix_inputs #(
     output wire [4:0]   valid_k,
     output wire         first_k, last_k
 );
+    // Each W4A8 bank holds 256 B of A, 128 B of B and seven metadata bits.
+    // tile_issue copies the pair on in_valid && in_ready, freeing this bank.
     logic [256*A_BITS-1:0] a [0:1];
     logic [256*B_BITS-1:0] b [0:1];
     logic [6:0] flags [0:1];

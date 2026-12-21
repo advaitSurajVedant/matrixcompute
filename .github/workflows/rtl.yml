@@ -23,11 +23,6 @@ jobs:
           python3 -m unittest discover -s host -v
           python3 run.py model
           bash -n tb/uvm/run.sh
-      - name: Register bank and legacy arithmetic
-        run: |
-          for bench in regs product tile; do
-            timeout 60 python3 run.py sim --bench "$bench"
-          done
       - name: Exhaustive signed RTL pairs
         run: |
           for core in exact direct standard; do
@@ -37,10 +32,11 @@ jobs:
               done
             done
           done
-      - name: Card-free CPU demo
+      - name: CPU demo and processor timing with ideal memory
         run: |
           for core in exact direct standard; do
             make demo CORE="$core"
+            make profile CORE="$core"
           done
       - name: Commands, DMA, arithmetic and writeback
         run: |

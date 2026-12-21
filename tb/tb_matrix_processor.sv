@@ -39,6 +39,31 @@ module tb_matrix_processor #(
         .A_BITS(A_BITS), .B_BITS(B_BITS), .CORE(CORE), .ROWS(ROWS)
     ) dut (.*);
 
+    // +profile removes memory stalls and counts every BUSY edge, from the
+    // scheduler sampling START through the register bank sampling DONE.
+    logic profile;
+    integer busy_clocks, issue_clocks, first_issue, first_result, reads, writes;
+    always @(posedge clk) begin
+        if (profile && dut.busy) begin
+            if (dut.start) begin
+                busy_clocks = 0;
+                issue_clocks = 0;
+                first_result = 0;
+                reads = 0;
+                writes = 0;
+            end
+            busy_clocks = busy_clocks + 1;
+            if (dut.multiply.issue) begin
+                if (issue_clocks == 0) first_issue = busy_clocks;
+                issue_clocks = issue_clocks + 1;
+            end
+            if (dut.out_valid && dut.out_ready && first_result == 0)
+                first_result = busy_clocks;
+            if (m_axi_arvalid && m_axi_arready) reads = reads + 1;
+            if (m_axi_wvalid && m_axi_wready) writes = writes + 1;
+        end
+    end
+
     integer cycles = 0;
     task automatic tick;
         begin
@@ -212,17 +237,19 @@ module tb_matrix_processor #(
     task automatic dma_read(input [63:0] addr, input [511:0] data, input logic fail);
         begin
             while (!m_axi_arvalid) tick();
-            repeat (3) begin
+            repeat (profile ? 1 : 3) begin
                 if ({m_axi_arvalid,m_axi_araddr,m_axi_arid,m_axi_arlen,m_axi_arsize,
                      m_axi_arburst} !== {1'b1,addr,16'd0,8'd0,3'd6,2'b01})
                     $fatal(1, "AR mismatch, got %h expected %h", m_axi_araddr, addr);
-                tick();
+                if (!profile) tick();
             end
             m_axi_arready = 1;
             tick();
             m_axi_arready = 0;
-            repeat (3) tick();
-            check_busy(); // Includes the fence read after the final write.
+            if (!profile) begin
+                repeat (3) tick();
+                check_busy(); // Includes the fence read after the final write.
+            end
             m_axi_rdata = data;
             m_axi_rresp = fail ? 2'b10 : 2'b00;
             m_axi_rvalid = 1;
@@ -239,36 +266,38 @@ module tb_matrix_processor #(
             // Alternate which channel stalls, checking that the other is not replayed.
             data_first = addr[6];
             while (!(m_axi_awvalid && m_axi_wvalid)) tick();
-            repeat (2) begin
+            repeat (profile ? 1 : 2) begin
                 if ({m_axi_awvalid,m_axi_awaddr,m_axi_awid,m_axi_awlen,m_axi_awsize,
                      m_axi_awburst} !== {1'b1,addr,16'd0,8'd0,3'd6,2'b01})
                     $fatal(1, "AW mismatch, got %h expected %h", m_axi_awaddr, addr);
                 if ({m_axi_wvalid,m_axi_wlast,m_axi_wstrb,m_axi_wdata} !== {{66{1'b1}},data})
                     $fatal(1, "C[%h] got %h, expected %h", addr, m_axi_wdata, data);
-                tick();
+                if (!profile) tick();
             end
             if (demo && (addr == C || addr == C + 64)) begin
                 demo_c[addr[6]*2]   = m_axi_wdata[31:0];
                 demo_c[addr[6]*2+1] = m_axi_wdata[63:32];
             end
-            m_axi_wready = data_first;
-            m_axi_awready = !data_first;
+            m_axi_wready = profile || data_first;
+            m_axi_awready = profile || !data_first;
             tick();
             m_axi_wready = 0;
             m_axi_awready = 0;
-            repeat (2) begin
-                if ({m_axi_awvalid,m_axi_wvalid} !== {data_first,!data_first} ||
-                    (data_first ? m_axi_awaddr !== addr : m_axi_wdata !== data))
-                    $fatal(1, "Lost or repeated write channel at %h", addr);
+            if (!profile) begin
+                repeat (2) begin
+                    if ({m_axi_awvalid,m_axi_wvalid} !== {data_first,!data_first} ||
+                        (data_first ? m_axi_awaddr !== addr : m_axi_wdata !== data))
+                        $fatal(1, "Lost or repeated write channel at %h", addr);
+                    tick();
+                end
+                m_axi_wready = !data_first;
+                m_axi_awready = data_first;
                 tick();
+                m_axi_wready = 0;
+                m_axi_awready = 0;
+                repeat (3) tick();
+                check_busy();
             end
-            m_axi_wready = !data_first;
-            m_axi_awready = data_first;
-            tick();
-            m_axi_wready = 0;
-            m_axi_awready = 0;
-            repeat (3) tick();
-            check_busy();
             m_axi_bresp = fail ? 2'b10 : 2'b00;
             m_axi_bvalid = 1;
             while (!m_axi_bready) tick();
@@ -312,7 +341,6 @@ module tb_matrix_processor #(
         begin
             $display("Job %0dx%0d x %0dx%0d, wide=%0d shift=%0d at clock %0d",m,k,k,n,wide,shift,cycles);
             $fflush();
-            $fflush();
             mt = (m+15)/16; nt = (n+15)/16; kt = (k+15)/16;
             output_beats = wide ? 16 : A_BYTES/64;
             accepted = 0;
@@ -342,6 +370,13 @@ module tb_matrix_processor #(
             dma_read(C+64*output_beats*mt*nt-64, expected, fail_fence);
             finish_job(fail_fence ? 5 : 0);
             if (accepted != mt*nt*kt) $fatal(1, "Missing or duplicated multiply inputs");
+            if (profile) begin
+                if (reads != accepted*(A_BYTES+B_BYTES)/64 + 1 || writes != mt*nt*output_beats)
+                    $fatal(1, "Incorrect transfer count including fence");
+                $display("  busy=%0d issue=%0d (%0.1f%%) first_issue=%0d first_result=%0d reads=%0d writes=%0d",
+                         busy_clocks, issue_clocks, 100.0*issue_clocks/busy_clocks,
+                         first_issue, first_result, reads, writes);
+            end
             monitor_pairs = 0;
         end
     endtask
@@ -350,6 +385,7 @@ module tb_matrix_processor #(
         logic [31:0] value;
         logic [8191:0] fault_tile;
         demo = $test$plusargs("demo");
+        profile = $test$plusargs("profile");
         clk = 0; rst = 1; monitor_pairs = 0;
         s_axil_awvalid = 0; s_axil_wvalid = 0; s_axil_arvalid = 0;
         m_axi_awready = 0; m_axi_wready = 0; m_axi_arready = 0;
@@ -360,6 +396,12 @@ module tb_matrix_processor #(
         if (value !== {CORE[7:0],B_BITS[7:0],8'd16,A_BITS[7:0]})
             $fatal(1, "Bad FORMAT %h", value);
 
+        if (profile) begin
+            run_job(16,16,64,1,0,0);
+            run_job(16,16,64,0,4,0);
+            run_job(17,33,35,1,0,0);
+            $finish;
+        end
         if (demo) begin
             if (A_BITS != 8 || B_BITS != 4) $fatal(1, "Demo needs W4A8");
             $display("A = [[1, -2, 3], [4, -5, 6]]");

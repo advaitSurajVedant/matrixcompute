@@ -4,7 +4,7 @@
 // Verify the CPU command registers in isolation. Exercise split AXI-Lite
 // writes, sticky completion, locked arguments and reset during a transfer.
 module tb_matrix_regs #(
-    parameter integer ELEM_BITS = 4
+    parameter integer A_BITS = 8, B_BITS = 4, CORE = 0
 );
     localparam [1:0] OKAY = 0, SLVERR = 2;
     logic clk, rst, core_present, done;
@@ -21,7 +21,7 @@ module tb_matrix_regs #(
     wire s_axil_arready, s_axil_rvalid;
     wire [1:0] s_axil_bresp, s_axil_rresp;
     wire [31:0] s_axil_rdata;
-    matrix_regs #(.A_BITS(ELEM_BITS), .B_BITS(ELEM_BITS)) dut (.*);
+    matrix_regs #(.A_BITS(A_BITS), .B_BITS(B_BITS), .CORE(CORE)) dut (.*);
 
     integer launches;
     task automatic tick;
@@ -160,7 +160,7 @@ module tb_matrix_regs #(
 
         write_word('h30, 0, SLVERR);
         read_request('h30);
-        check_read({8'd0,ELEM_BITS[7:0],8'd16,ELEM_BITS[7:0]}, OKAY);
+        check_read({CORE[7:0],B_BITS[7:0],8'd16,A_BITS[7:0]}, OKAY);
         read_request('h2c);
         check_read(0, OKAY);
         write_word('h2c, 32'hffff_ffff, OKAY);

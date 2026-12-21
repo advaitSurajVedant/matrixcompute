@@ -13,6 +13,8 @@ module matrix_output #(
     input  wire [3:0] beat,
     output wire [511:0] data
 );
+    // One 1 KiB snapshot survives every AXI stall. The narrow view selects
+    // low bits of those same registers, so it needs no second storage bank.
     wire [8191:0] result;
     wire [256*ELEM_BITS-1:0] narrow;
     for (genvar lane = 0; lane < 256; lane = lane + 1) begin : lanes

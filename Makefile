@@ -6,8 +6,8 @@ ROWS ?= 16
 TOP ?= matrix_processor
 CONFIG = --a-bits $(A_BITS) --b-bits $(B_BITS) --rows $(ROWS)
 
-.PHONY: test doctor model compile sim demo synth fpga compare compare-fast uvm
-test doctor model compile sim demo:
+.PHONY: test doctor model compile sim demo profile synth fpga compare compare-fast uvm
+test doctor model compile sim demo profile:
 	$(PYTHON) run.py $@ --core $(CORE) $(CONFIG)
 synth fpga:
 	$(PYTHON) run.py $@ --top $(TOP) --core $(CORE) $(CONFIG)

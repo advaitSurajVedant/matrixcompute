@@ -4,6 +4,7 @@ Run commands at the repository root. Python 3.9+, Icarus and Yosys cover the ope
 
 ```sh
 make demo CORE=direct
+make profile CORE=exact           # full command with ideal AXI responses
 make test CORE=standard ROWS=4
 python3 bench/compare.py --sim-only --m 17 --k 35 --n 33
 python3 bench/compare.py --liberty /path/to/cells.lib
@@ -33,4 +34,4 @@ sudo python3 -m fpga.aws.demo --slot 0
 
 The demo writes addresses and dimensions through OCL BAR0. PCIM reads A and B and writes C in one pinned 4 KiB host page. Expect `[[10, -28], [19, -64]]`. Keep the process and mapping alive through completion. Larger jobs require appropriate DMA mappings.
 
-Use `host.matrix.prepare(a, b)` for rectangular lists. Packed output rounds a power-of-two shift away from zero on ties and saturates to A's width. Use `wide=True` for INT32. Maximum safe K is `2147483647 >> (A_BITS + B_BITS - 2)`.
+The host helpers now default to INT8 A and INT4 B. Set both widths explicitly for other builds. Use `host.matrix.prepare(a, b)` for rectangular lists. Packed output rounds a power-of-two shift away from zero on ties and saturates to A's width. Use `wide=True` for INT32. Maximum safe K is `2147483647 >> (A_BITS + B_BITS - 2)`.

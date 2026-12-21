@@ -7,6 +7,7 @@ import time
 from typing import NamedTuple
 
 TILE = 16
+A_BITS, B_BITS = 8, 4
 CONTROL, STATUS, FLAGS, FORMAT = 0x00, 0x04, 0x2C, 0x30
 START = 1
 BUSY, DONE, ERROR, CORE_PRESENT = 1, 2, 4, 8
@@ -33,7 +34,7 @@ class PackedJob(NamedTuple):
     k: int
 
 
-def prepare(a, b, a_bits=8, b_bits=4):
+def prepare(a, b, a_bits=A_BITS, b_bits=B_BITS):
     """Validate two rectangular row sequences before packing any DMA data."""
     if not len(a) or not len(b) or not len(a[0]) or not len(b[0]):
         raise ValueError("Both matrices must be nonempty")
@@ -47,7 +48,7 @@ def prepare(a, b, a_bits=8, b_bits=4):
     return PackedJob(a_data, b_data, m, n, k)
 
 
-def buffer_sizes(m, n, k, bits=4, wide=False, b_bits=None):
+def buffer_sizes(m, n, k, bits=A_BITS, wide=False, b_bits=B_BITS):
     """Return the padded byte lengths of A[m,k], B[k,n] and C[m,n]."""
     tm, tn, tk = _tiles(m), _tiles(n), _tiles(k)
     sizes = (tm * tk * _tile_bytes(bits),
@@ -69,7 +70,7 @@ def _tile_rows(rows, cols):
             tile_start += TILE * TILE
 
 
-def pack_input(data, rows, cols, bits=4) -> bytes:
+def pack_input(data, rows, cols, bits=A_BITS) -> bytes:
     """Tile flat signed integers, pad with zero, and place the first INT4 low."""
     size = _tiles(rows) * _tiles(cols) * _tile_bytes(bits)
     if len(data) != rows * cols:
@@ -88,7 +89,7 @@ def pack_input(data, rows, cols, bits=4) -> bytes:
     return bytes(result)
 
 
-def unpack_output(data: bytes, rows, cols, bits=4, wide=False) -> list[int]:
+def unpack_output(data: bytes, rows, cols, bits=A_BITS, wide=False) -> list[int]:
     """Crop C to flat signed values. Wide jobs return little-endian INT32."""
     if len(data) != _tiles(rows) * _tiles(cols) * _tile_bytes(bits, wide):
         raise ValueError("Result length does not match the padded matrix and format")
@@ -105,14 +106,13 @@ def unpack_output(data: bytes, rows, cols, bits=4, wide=False) -> list[int]:
     return result
 
 
-def submit(read32, write32, a_addr, b_addr, c_addr, m, n, k, bits=4, wide=False,
-           b_bits=None, shift=0):
+def submit(read32, write32, a_addr, b_addr, c_addr, m, n, k, bits=A_BITS, wide=False,
+           b_bits=B_BITS, shift=0):
     """Start one job with ordered read32(offset) and write32(offset, value) callbacks.
 
     Pass DMA byte addresses. Make inputs visible to the device before calling
     and keep all three buffers mapped until the device stops using them.
     """
-    b_bits = bits if b_bits is None else b_bits
     sizes = buffer_sizes(m, n, k, bits, wide, b_bits)
     if type(shift) is not int or not 0 <= shift <= 31:
         raise ValueError("Shift must be between 0 and 31")
@@ -132,7 +132,7 @@ def submit(read32, write32, a_addr, b_addr, c_addr, m, n, k, bits=4, wide=False,
     if not status & CORE_PRESENT:
         raise RuntimeError("Multiply stage is absent")
     fmt = read32(FORMAT)
-    width_b = ((fmt >> 16) & 0xff) or (fmt & 0xff)
+    width_b = (fmt >> 16) & 0xff
     if (fmt & 0xffff) != ((TILE << 8) | bits) or width_b != b_bits:
         raise RuntimeError("Processor format differs from the requested tile size or precision")
     for offset, address in zip((0x08, 0x10, 0x18), addresses):

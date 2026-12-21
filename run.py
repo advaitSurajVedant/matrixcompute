@@ -12,22 +12,15 @@ CORES = {"exact": 0, "direct": 1, "standard": 2}
 COMPUTE = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "rtl/compute").glob("*.sv"))
 MULTIPLY = COMPUTE + ["rtl/processor/matrix_multiply.sv"]
 PROCESSOR = COMPUTE + sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "rtl/processor").glob("*.sv"))
-LEGACY = ["rtl/legacy/log8_product.sv"]
-TILE = LEGACY + ["rtl/legacy/log8_tile.sv"]
 BENCHES = {
     "regs": ("tb_matrix_regs", ["rtl/processor/matrix_regs.sv"]),
     "array": ("tb_matrix_array", COMPUTE),
     "processor": ("tb_matrix_processor", PROCESSOR),
-    "product": ("tb_log8_product", LEGACY),
-    "tile": ("tb_log8_tile", TILE),
 }
 TOPS = {
     "matrix_processor": PROCESSOR,
     "matrix_multiply": MULTIPLY,
     "matrix_array": COMPUTE,
-    "log8_product": LEGACY,
-    "int8_log_product": LEGACY,
-    "log8_tile": TILE,
 }
 
 # Also discover MSYS2 from PowerShell.
@@ -59,7 +52,6 @@ def need(*names):
         raise SystemExit(2)
 
 
-
 def parameters(args):
     return dict(A_BITS=args.a_bits, B_BITS=args.b_bits, CORE=CORES[args.core], ROWS=args.rows)
 
@@ -71,33 +63,27 @@ def simulate(args):
     for name, (top, files) in BENCHES.items():
         if args.bench not in ("all", name):
             continue
-        config = {}
-        if name == "regs":
-            config = dict(ELEM_BITS=args.a_bits)
-        elif name in ("array", "processor"):
-            config = parameters(args)
-            if name == "array":
-                del config["ROWS"]
+        config = parameters(args)
+        if name != "processor":
+            del config["ROWS"]
         params = [f"-P{top}.{k}={v}" for k, v in config.items()]
         tag = "_".join([name, *map(str, config.values())])
         binary = f"build/{tag}.vvp"
         run("iverilog", "-g2012", "-Wall", "-s", top, *params, "-o", binary,
             *files, f"tb/{top}.sv")
         if args.action != "compile":
-            run("vvp", "-n", binary, *(["+demo"] if args.action == "demo" else []))
+            mode = ["+" + args.action] if args.action in ("demo", "profile") else []
+            run("vvp", "-n", binary, *mode)
 
 
 def synth(args):
     need("yosys")
     top = args.top
-    config = parameters(args) if top.startswith("matrix_") else {}
-    if top == "log8_tile":
-        config["P"] = args.p
+    config = parameters(args)
     tag = "_".join([top, *map(str, config.values()), args.action])
     commands = ["read_verilog -sv " + " ".join(TOPS[top])]
-    if config:
-        settings = " ".join(f"-set {k} {v}" for k, v in config.items())
-        commands.append(f"chparam {settings} {top}")
+    settings = " ".join(f"-set {k} {v}" for k, v in config.items())
+    commands.append(f"chparam {settings} {top}")
     if args.action == "fpga":
         commands.append(f"synth_xilinx -family xcup -noiopad -noclkbuf -top {top}")
     else:
@@ -116,21 +102,14 @@ def synth(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", nargs="?", default="test",
-                        choices=["doctor", "model", "compile", "sim", "demo", "test", "synth", "fpga"])
+                        choices=["doctor", "model", "compile", "sim", "demo", "profile", "test", "synth", "fpga"])
     parser.add_argument("--bench", choices=["all", *BENCHES], default="all")
     parser.add_argument("--top", choices=list(TOPS), default="matrix_processor")
     parser.add_argument("--core", choices=list(CORES), default="exact")
     parser.add_argument("--a-bits", type=int, choices=[4, 8], default=8)
     parser.add_argument("--b-bits", type=int, choices=[4, 8], default=4)
     parser.add_argument("--rows", type=int, choices=[1, 2, 4, 8, 16], default=16)
-    parser.add_argument("--p", type=int, help="legacy log8_tile side")
     args = parser.parse_args()
-    if args.p is not None:
-        if args.p < 1:
-            parser.error("--p must be positive")
-        args.top = "log8_tile"
-    else:
-        args.p = 4
     if args.action == "doctor":
         for name in ("iverilog", "vvp", "yosys"):
             print(name, shutil.which(name) or "missing")
@@ -140,12 +119,11 @@ def main():
         run(sys.executable, "-m", "unittest", "discover", "-s", "host")
     if args.action in ("model", "test"):
         run(sys.executable, "scripts/gen_log_tables.py", "--check")
-        run(sys.executable, "model/check_log8.py")
-    if args.action == "demo":
+    if args.action in ("demo", "profile"):
         if (args.a_bits, args.b_bits) != (8, 4):
-            parser.error("The F2 demo uses A_BITS=8 B_BITS=4")
+            parser.error(f"{args.action} uses A_BITS=8 B_BITS=4")
         args.bench = "processor"
-    if args.action in ("compile", "sim", "test", "demo"):
+    if args.action in ("compile", "sim", "test", "demo", "profile"):
         simulate(args)
     if args.action in ("synth", "fpga"):
         synth(args)
