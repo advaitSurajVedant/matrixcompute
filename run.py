@@ -44,7 +44,7 @@ def run(*cmd):
     try:
         subprocess.run(cmd, cwd=ROOT, check=True, timeout=timeout)
     except subprocess.TimeoutExpired:
-        sys.exit(f"{cmd[-1]} exceeded {timeout}s. Override with SIM_TIMEOUT=180.")
+        sys.exit(f"{cmd[2]} exceeded {timeout}s. Override with SIM_TIMEOUT=180.")
     print(f"  {time.monotonic()-start:.2f}s", flush=True)
 
 
@@ -84,7 +84,7 @@ def simulate(args):
         run("iverilog", "-g2012", "-Wall", "-s", top, *params, "-o", binary,
             *files, f"tb/{top}.sv")
         if args.action != "compile":
-            run("vvp", "-n", binary)
+            run("vvp", "-n", binary, *(["+demo"] if args.action == "demo" else []))
 
 
 def synth(args):
@@ -98,20 +98,25 @@ def synth(args):
     if config:
         settings = " ".join(f"-set {k} {v}" for k, v in config.items())
         commands.append(f"chparam {settings} {top}")
-    commands.append(f"hierarchy -check -top {top}")
     if args.action == "fpga":
         commands.append(f"synth_xilinx -family xcup -noiopad -noclkbuf -top {top}")
     else:
         commands.append(f"synth -top {top}")
     commands += ["check -assert", "stat", f"write_json build/{tag}.json",
                  f"write_verilog -noattr build/{tag}.v"]
-    run("yosys", "-q", "-l", f"build/{tag}.log", "-p", "; ".join(commands))
+    log = ROOT / "build" / (tag + ".log")
+    try:
+        run("yosys", "-q", "-l", str(log), "-p", "; ".join(commands))
+    except subprocess.CalledProcessError:
+        if log.is_file():
+            print("\n".join(log.read_text(errors="replace").splitlines()[-25:]))
+        raise
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", nargs="?", default="test",
-                        choices=["doctor", "model", "compile", "sim", "test", "synth", "fpga"])
+                        choices=["doctor", "model", "compile", "sim", "demo", "test", "synth", "fpga"])
     parser.add_argument("--bench", choices=["all", *BENCHES], default="all")
     parser.add_argument("--top", choices=list(TOPS), default="matrix_processor")
     parser.add_argument("--core", choices=list(CORES), default="exact")
@@ -136,7 +141,11 @@ def main():
     if args.action in ("model", "test"):
         run(sys.executable, "scripts/gen_log_tables.py", "--check")
         run(sys.executable, "model/check_log8.py")
-    if args.action in ("compile", "sim", "test"):
+    if args.action == "demo":
+        if (args.a_bits, args.b_bits) != (8, 4):
+            parser.error("The F2 demo uses A_BITS=8 B_BITS=4")
+        args.bench = "processor"
+    if args.action in ("compile", "sim", "test", "demo"):
         simulate(args)
     if args.action in ("synth", "fpga"):
         synth(args)

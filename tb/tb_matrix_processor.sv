@@ -113,6 +113,9 @@ module tb_matrix_processor #(
         end
     endtask
 
+    // +demo uses the same 2x3 times 3x2 example as the F2 SDK client.
+    logic demo;
+    logic signed [31:0] demo_c [0:3];
     // Padding deliberately contains data. Only the logical K values may contribute.
     function automatic [511:0] tag(input [63:0] addr);
         integer i;
@@ -124,6 +127,18 @@ module tb_matrix_processor #(
             end
             if (addr == A) tag[7:0] = 8'h01;
             if (addr == B) tag[15:0] = B_BITS == 4 ? 16'h50f1 : 16'hff01;
+            if (demo) begin
+                tag = 0;
+                if (addr == A) begin
+                    tag[0   +: 24] = 24'h03_fe_01;
+                    tag[128 +: 24] = 24'h06_fb_04;
+                end
+                if (addr == B) begin
+                    tag[0   +: 8] = 8'he1;
+                    tag[64  +: 8] = 8'h43;
+                    tag[128 +: 8] = 8'ha5;
+                end
+            end
         end
     endfunction
 
@@ -232,6 +247,10 @@ module tb_matrix_processor #(
                     $fatal(1, "C[%h] got %h, expected %h", addr, m_axi_wdata, data);
                 tick();
             end
+            if (demo && (addr == C || addr == C + 64)) begin
+                demo_c[addr[6]*2]   = m_axi_wdata[31:0];
+                demo_c[addr[6]*2+1] = m_axi_wdata[63:32];
+            end
             m_axi_wready = data_first;
             m_axi_awready = !data_first;
             tick();
@@ -329,6 +348,7 @@ module tb_matrix_processor #(
     initial begin : tests
         logic [31:0] value;
         logic [8191:0] fault_tile;
+        demo = $test$plusargs("demo");
         clk = 0; rst = 1; monitor_pairs = 0;
         s_axil_awvalid = 0; s_axil_wvalid = 0; s_axil_arvalid = 0;
         m_axi_awready = 0; m_axi_wready = 0; m_axi_arready = 0;
@@ -339,6 +359,16 @@ module tb_matrix_processor #(
         if (value !== {CORE[7:0],B_BITS[7:0],8'd16,A_BITS[7:0]})
             $fatal(1, "Bad FORMAT %h", value);
 
+        if (demo) begin
+            if (A_BITS != 8 || B_BITS != 4) $fatal(1, "Demo needs W4A8");
+            $display("A = [[1, -2, 3], [4, -5, 6]]");
+            $display("B = [[1, -2], [3, 4], [5, -6]]");
+            run_job(2,2,3,1,0,0);
+            $display("C = [[%0d, %0d], [%0d, %0d]]", demo_c[0], demo_c[1], demo_c[2], demo_c[3]);
+            if (demo_c[0] !== 10 || demo_c[1] !== -28 ||
+                demo_c[2] !== 19 || demo_c[3] !== -64) $fatal(1, "Demo mismatch");
+            $finish;
+        end
         run_job(17,33,35,0,4,0);
         run_job(17,33,35,1,0,0);
         run_job(9,11,7,0,0,0);

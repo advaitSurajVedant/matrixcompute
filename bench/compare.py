@@ -58,9 +58,15 @@ def main():
         predicted = ref.matmul(a, b, ref.direct) if multiply is ref.direct else ideal
         result = ref.score(folder / "results.txt", predicted, ideal, args)
         result.update(ref.scalar_errors(multiply, args.a_bits, args.b_bits))
-        if not args.sim_only:
-            result.update(synthesize(folder, args, core))
+        print(f"  {result['cycles']} clocks, {result['frobenius_pct']}% matrix error", flush=True)
         results.append(dict(core=name, **config, **result))
+
+    if not args.sim_only:
+        for core, result in enumerate(results):
+            name = result['core']
+            print(f"Mapping {name}", flush=True)
+            result.update(synthesize(work / name, args, core))
+            print(f"  {result['generic_cells']} cells, {result['logic_levels']} levels", flush=True)
 
     csv_path = work / "compare.csv"
     with csv_path.open("w", encoding="ascii", newline="") as output:

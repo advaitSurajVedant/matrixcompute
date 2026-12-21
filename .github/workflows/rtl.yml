@@ -37,6 +37,11 @@ jobs:
               done
             done
           done
+      - name: Card-free CPU demo
+        run: |
+          for core in exact direct standard; do
+            make demo CORE="$core"
+          done
       - name: Commands, DMA, arithmetic and writeback
         run: |
           for core in exact direct standard; do
@@ -45,10 +50,18 @@ jobs:
           timeout 75 python3 run.py sim --bench processor --a-bits 4 --b-bits 4 --rows 4
           timeout 75 python3 run.py sim --bench processor --a-bits 8 --b-bits 8 --rows 8
           timeout 75 python3 run.py sim --bench processor --a-bits 4 --b-bits 8 --rows 2
-      - name: Synthesize integrated processor
-        run: python3 run.py synth --top matrix_processor --rows 2
+  synthesis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y yosys
       - name: UltraScale+ mapping
         run: python3 run.py fpga --top matrix_array --rows 1
+      - name: Synthesize integrated processor
+        run: python3 run.py synth --top matrix_processor --rows 2
   compare:
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -67,3 +80,30 @@ jobs:
         with:
           name: matrix-comparison
           path: build/bench/*/compare.csv
+  uvm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: accellera-official/uvm-core
+          ref: 78c06547a2a0a29b3dc9dcafae62b75b2ff61544
+          path: build/uvm-core
+          persist-credentials: false
+      - name: Compile and elaborate UVM with slang
+        run: |
+          python3 -m pip install -q pyslang==9.1.0
+          python3 - <<'PY'
+          from pyslang import Driver
+          d = Driver()
+          d.addStandardArgs()
+          assert d.parseCommandLine("slang --timescale 1ns/1ps --top tb_matrix_uvm "
+              "-Ibuild/uvm-core/src -Itb/uvm build/uvm-core/src/uvm_pkg.sv "
+              "rtl/compute/*.sv rtl/processor/matrix_multiply.sv "
+              "tb/uvm/matrix_cfg.sv tb/uvm/matrix_if.sv "
+              "tb/uvm/matrix_uvm_pkg.sv tb/uvm/tb_matrix_uvm.sv")
+          assert d.processOptions() and d.parseAllSources() and d.runFullCompilation()
+          PY

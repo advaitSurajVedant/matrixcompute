@@ -2,10 +2,10 @@
 
 import json
 import os
-import time
 import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,10 +20,21 @@ def parameters(args, core):
 def timed_run(label, cmd, folder, timeout):
     print(f"  {label} (limit {timeout}s)", flush=True)
     start = time.monotonic()
-    try:
-        subprocess.run(cmd, cwd=folder, timeout=timeout, check=True)
-    except subprocess.TimeoutExpired:
-        raise SystemExit(f"{label} exceeded {timeout}s in {folder}")
+    with subprocess.Popen(cmd, cwd=folder) as proc:
+        try:
+            while proc.poll() is None:
+                remaining = timeout - (time.monotonic() - start)
+                if remaining <= 0:
+                    raise SystemExit(f"{label} exceeded {timeout}s in {folder}")
+                try:
+                    proc.wait(timeout=min(10, remaining))
+                except subprocess.TimeoutExpired:
+                    print(f"  {label} running for {time.monotonic()-start:.0f}s", flush=True)
+            if proc.returncode:
+                raise SystemExit(f"{label} failed in {folder} (exit {proc.returncode})")
+        finally:
+            if proc.poll() is None:
+                proc.kill()
     print(f"  {label} completed in {time.monotonic()-start:.2f}s", flush=True)
 
 
@@ -43,7 +54,10 @@ def synthesize(folder, args, core):
     commands = [
         f"read_verilog -sv {rtl}",
         f"chparam {params} {TOP}",
-        f"synth -flatten -top {TOP}",
+        # Map each reusable module once, then count all physical instances.
+        f"synth -top {TOP}",
+        "flatten",
+        "clean",
         "check -assert",
         f"tee -o {work}/cells.json stat -json",
         f"tee -o {work}/depth.log ltp -noff",
