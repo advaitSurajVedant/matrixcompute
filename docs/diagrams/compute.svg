@@ -47,7 +47,7 @@
 <rect x="375" y="365" width="272.3333333333333" height="50" rx="4" fill="#101b2a" stroke="#ffc079" stroke-width="1.5"/>
 <text x="511.16666666666663" y="396" font-size="17" fill="#ffc079" font-weight="700" text-anchor="middle">1   Encode digit</text>
 <rect x="673.3333333333333" y="365" width="272.3333333333333" height="50" rx="4" fill="#101b2a" stroke="#ffc079" stroke-width="1.5"/>
-<text x="809.4999999999999" y="396" font-size="17" fill="#ffc079" font-weight="700" text-anchor="middle">2   Add log codes</text>
+<text x="809.4999999999999" y="396" font-size="17" fill="#ffc079" font-weight="700" text-anchor="middle">2   Add modulo 64</text>
 <path d="M647.3333333333333 390H673.3333333333333" fill="none" stroke="#ffc079" stroke-width="2.6" marker-end="url(#arr2)"/>
 <rect x="971.6666666666666" y="365" width="272.3333333333333" height="50" rx="4" fill="#101b2a" stroke="#ffc079" stroke-width="1.5"/>
 <text x="1107.8333333333333" y="396" font-size="17" fill="#ffc079" font-weight="700" text-anchor="middle">3   Decode and shift</text>

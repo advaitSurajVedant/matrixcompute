@@ -1,28 +1,28 @@
 `timescale 1ns/1ps
 `default_nettype none
 
-// Add two five-fractional-bit log codes, then decode the signed digit product.
+// Add round(61*log2(x)) codes modulo 64. Discard the carry by design.
 // For magnitudes 1 through 8, each reachable sum maps to exactly one product.
 module log_exact (
     input  wire clk,
-    input  wire [6:0] a_log, b_log,
+    input  wire [5:0] a_log, b_log,
     input  wire negative, zero,
     input  wire [1:0] part,
     output logic signed [31:0] term
 );
-    logic [7:0] sum;
+    logic [5:0] sum;
     logic negate, suppress;
     logic [1:0] digits;
 
     always_ff @(posedge clk) begin
-        sum      <= {1'b0, a_log} + {1'b0, b_log};
+        sum      <= a_log + b_log;
         negate   <= negative;
         suppress <= zero;
         digits   <= part;
     end
 
     wire [6:0] magnitude;
-    matrix_exp5 decode (.addr(sum), .data(magnitude));
+    matrix_digit_product decode (.addr(sum), .data(magnitude));
     wire signed [7:0] absolute = {1'b0, magnitude};
     wire signed [7:0] product = suppress ? 8'sd0 : (negate ? -absolute : absolute);
     wire signed [31:0] extended = {{24{product[7]}}, product};

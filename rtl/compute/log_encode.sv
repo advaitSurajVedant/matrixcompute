@@ -2,7 +2,7 @@
 `default_nettype none
 
 // Register the base-2 log magnitude once per row or column. Direct mode encodes
-// the whole operand with seven fractional bits, exact mode one digit with five.
+// the whole operand with seven fractional bits, exact mode one digit modulo 64.
 // A separate zero flag distinguishes zero from a magnitude of one, whose log is 0.
 module log_encode #(
     parameter integer BITS = 8,
@@ -37,11 +37,11 @@ module log_encode #(
         end
 
         wire [3:0] magnitude = digit[4] ? -digit[3:0] : digit[3:0];
-        wire [6:0] encoded;
-        matrix_log5 lookup (.addr(magnitude), .data(encoded));
+        wire [5:0] encoded;
+        matrix_digit_log lookup (.addr(magnitude), .data(encoded));
 
         always_ff @(posedge clk) begin
-            q        <= {3'b0, encoded};
+            q        <= {4'b0, encoded};
             negative <= digit[4];
             zero     <= digit == 0;
         end

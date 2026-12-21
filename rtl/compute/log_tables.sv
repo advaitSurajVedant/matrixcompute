@@ -2,63 +2,63 @@
 `timescale 1ns/1ps
 `default_nettype none
 
-// Encode a nonzero digit magnitude x as round(32 * log2(x)).
-module matrix_log5 (
+// Encode a nonzero digit magnitude x as round(61 * log2(x)) mod 64.
+module matrix_digit_log (
     input  wire  [3:0] addr,
-    output logic [6:0] data
+    output logic [5:0] data
 );
     always_comb begin
         case (addr)
-            4'd1: data = 7'd0;
-            4'd2: data = 7'd32;
-            4'd3: data = 7'd51;
-            4'd4: data = 7'd64;
-            4'd5: data = 7'd74;
-            4'd6: data = 7'd83;
-            4'd7: data = 7'd90;
-            4'd8: data = 7'd96;
+            4'd1: data = 6'd0;
+            4'd2: data = 6'd61;
+            4'd3: data = 6'd33;
+            4'd4: data = 6'd58;
+            4'd5: data = 6'd14;
+            4'd6: data = 6'd30;
+            4'd7: data = 6'd43;
+            4'd8: data = 6'd55;
             default: data = '0;
         endcase
     end
 endmodule
 
 // Decode a sum of two digit codes into the exact product magnitude.
-module matrix_exp5 (
-    input  wire  [7:0] addr,
+module matrix_digit_product (
+    input  wire  [5:0] addr,
     output logic [6:0] data
 );
     always_comb begin
         case (addr)
-            8'd0: data = 7'd1;
-            8'd32: data = 7'd2;
-            8'd51: data = 7'd3;
-            8'd64: data = 7'd4;
-            8'd74: data = 7'd5;
-            8'd83: data = 7'd6;
-            8'd90: data = 7'd7;
-            8'd96: data = 7'd8;
-            8'd102: data = 7'd9;
-            8'd106: data = 7'd10;
-            8'd115: data = 7'd12;
-            8'd122: data = 7'd14;
-            8'd125: data = 7'd15;
-            8'd128: data = 7'd16;
-            8'd134: data = 7'd18;
-            8'd138: data = 7'd20;
-            8'd141: data = 7'd21;
-            8'd147: data = 7'd24;
-            8'd148: data = 7'd25;
-            8'd154: data = 7'd28;
-            8'd157: data = 7'd30;
-            8'd160: data = 7'd32;
-            8'd164: data = 7'd35;
-            8'd166: data = 7'd36;
-            8'd170: data = 7'd40;
-            8'd173: data = 7'd42;
-            8'd179: data = 7'd48;
-            8'd180: data = 7'd49;
-            8'd186: data = 7'd56;
-            8'd192: data = 7'd64;
+            6'd0: data = 7'd1;
+            6'd2: data = 7'd9;
+            6'd5: data = 7'd40;
+            6'd8: data = 7'd20;
+            6'd9: data = 7'd42;
+            6'd11: data = 7'd10;
+            6'd12: data = 7'd21;
+            6'd14: data = 7'd5;
+            6'd21: data = 7'd48;
+            6'd22: data = 7'd49;
+            6'd24: data = 7'd24;
+            6'd27: data = 7'd12;
+            6'd28: data = 7'd25;
+            6'd30: data = 7'd6;
+            6'd33: data = 7'd3;
+            6'd34: data = 7'd56;
+            6'd37: data = 7'd28;
+            6'd40: data = 7'd14;
+            6'd43: data = 7'd7;
+            6'd44: data = 7'd30;
+            6'd46: data = 7'd64;
+            6'd47: data = 7'd15;
+            6'd49: data = 7'd32;
+            6'd52: data = 7'd16;
+            6'd55: data = 7'd8;
+            6'd57: data = 7'd35;
+            6'd58: data = 7'd4;
+            6'd60: data = 7'd36;
+            6'd61: data = 7'd2;
+            6'd63: data = 7'd18;
             default: data = '0;
         endcase
     end

@@ -71,9 +71,10 @@ module matrix_array #(
         wire [ROWS-1:0] a_negative, a_zero;
         wire [15:0] b_negative, b_zero;
         // Bit 0 selects A's high digit, bit 1 selects B's. Delay both with the encoders.
+        // Tie off absent high digits so the lane shift mux loses impossible cases.
         logic [1:0] encoded_part;
         always_ff @(posedge clk)
-            encoded_part <= part;
+            encoded_part <= part & {B_BITS == 8, A_BITS == 8};
 
         for (genvar i = 0; i < ROWS; i = i + 1) begin : encode_a
             log_encode #(.BITS(A_BITS), .DIRECT(CORE == 1)) enc (
@@ -95,7 +96,7 @@ module matrix_array #(
                 wire signed [31:0] term;
                 if (CORE == 0) begin : exact
                     log_exact lane (
-                        .clk(clk), .a_log(a_q[i][6:0]), .b_log(b_q[j][6:0]),
+                        .clk(clk), .a_log(a_q[i][5:0]), .b_log(b_q[j][5:0]),
                         .negative(negative), .zero(zero), .part(encoded_part), .term(term)
                     );
                 end else begin : direct
