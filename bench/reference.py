@@ -2,7 +2,7 @@
 
 import math
 import random
-from functools import lru_cache
+from host.golden import direct
 
 SIDE = 16
 
@@ -14,11 +14,6 @@ def log_product(a, b, scale):
     qb = round(scale * math.log2(abs(b)))
     magnitude = round(2 ** ((qa + qb) / scale))
     return -magnitude if (a < 0) != (b < 0) else magnitude
-
-
-@lru_cache(maxsize=None)
-def direct(a, b):
-    return log_product(a, b, 128)
 
 
 def split(x):
@@ -65,11 +60,6 @@ def workload(args):
     b = matrix(rng, args.k, args.n, args.b_bits)
     a[0][0], b[0][0] = min(values(args.a_bits)), min(values(args.b_bits))
     return a, b
-
-
-def matmul(a, b, multiply):
-    cols = list(zip(*b))
-    return [[sum(multiply(x, y) for x, y in zip(row, col)) for col in cols] for row in a]
 
 
 def origins(rows, cols):

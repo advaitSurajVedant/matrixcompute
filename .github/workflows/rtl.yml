@@ -22,6 +22,7 @@ jobs:
         run: |
           python3 -m unittest discover -s host -v
           python3 run.py model
+          python3 bench/pipeline.py --k 64 --gap 128
           bash -n tb/uvm/run.sh
       - name: Exhaustive signed RTL pairs
         run: |
@@ -46,6 +47,24 @@ jobs:
           timeout 75 python3 run.py sim --bench processor --a-bits 4 --b-bits 4 --rows 4
           timeout 75 python3 run.py sim --bench processor --a-bits 8 --b-bits 8 --rows 8
           timeout 75 python3 run.py sim --bench processor --a-bits 4 --b-bits 8 --rows 2
+  golden:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        core: [exact, direct, standard]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y iverilog
+      - name: Compare host commands and all output bytes with the golden model
+        run: |
+          make golden CORE=${{ matrix.core }}
+          make golden CORE=${{ matrix.core }} A_BITS=4 B_BITS=4 ROWS=4
+          make golden CORE=${{ matrix.core }} A_BITS=4 B_BITS=8 ROWS=2
+          make golden CORE=${{ matrix.core }} A_BITS=8 B_BITS=8 ROWS=8
   synthesis:
     runs-on: ubuntu-latest
     timeout-minutes: 8

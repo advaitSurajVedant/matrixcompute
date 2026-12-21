@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="652" viewBox="0 0 1320 652" role="img" aria-labelledby="t d">
+<title id="t">Processor timing for one W4A8 matrix command</title>
+<desc id="d">Four 24-clock loads overlap 32-clock exact issues or 16-clock direct issues. Exact finishes in 227 clocks and direct in 188. Each writes 16 beats and fences once.</desc>
+<style>text {font-family:Arial,Helvetica,sans-serif}</style>
+<rect x="0" y="0" width="1320" height="652" fill="#101621"/>
+<text x="36" y="48" font-size="32" fill="#eff6ff" font-weight="700" text-anchor="start">Where the clocks go</text>
+<text x="1284" y="44" font-size="17" fill="#b0c0d5" font-weight="700" text-anchor="end">16 × 64   ×   64 × 16     /     INT32 OUTPUT</text>
+<text x="36" y="83" font-size="20" fill="#b0c0d5" font-weight="400" text-anchor="start">One command, four tile pairs. The AXI model adds no waits. Clock 1 starts the scheduler and the last clock clears BUSY.</text>
+<rect x="36" y="114" width="19" height="19" fill="#68e3ca"/>
+<text x="65" y="130" font-size="18" fill="#eff6ff" font-weight="700" text-anchor="start">Read A + B</text>
+<rect x="322" y="114" width="19" height="19" fill="#ffbf78"/>
+<text x="351" y="130" font-size="18" fill="#eff6ff" font-weight="700" text-anchor="start">Issue products</text>
+<rect x="604" y="114" width="19" height="19" fill="#8cbfff"/>
+<text x="633" y="130" font-size="18" fill="#eff6ff" font-weight="700" text-anchor="start">Write C</text>
+<rect x="885" y="114" width="19" height="19" fill="#efa1b7"/>
+<text x="914" y="130" font-size="18" fill="#eff6ff" font-weight="700" text-anchor="start">Final read + status</text>
+<text x="36" y="190" font-size="25" fill="#eff6ff" font-weight="700" text-anchor="start">Exact log</text>
+<text x="1284" y="190" font-size="20" fill="#eff6ff" font-weight="700" text-anchor="end">227 busy clocks</text>
+<text x="36" y="237" font-size="18" fill="#b0c0d5" font-weight="700" text-anchor="start">DMA</text>
+<rect x="200" y="213" width="1021.5" height="33" fill="#212d3e"/>
+<text x="36" y="281" font-size="18" fill="#b0c0d5" font-weight="700" text-anchor="start">Array issue</text>
+<rect x="200" y="257" width="1021.5" height="33" fill="#212d3e"/>
+<rect x="204.5" y="213" width="108" height="33" fill="#68e3ca"/>
+<text x="258.5" y="236" font-size="17" fill="#101621" font-weight="700" text-anchor="middle">Pair 1</text>
+<rect x="317" y="257" width="144" height="33" fill="#ffbf78"/>
+<text x="389" y="280" font-size="17" fill="#101621" font-weight="700" text-anchor="middle">K0–15</text>
+<path d="M204.5 213L204.5 246" stroke="#101621" stroke-width="1.4" fill="none"/>
+<path d="M317 257L317 290" stroke="#101621" stroke-width="1.4" fill="none"/>
+<rect x="312.5" y="213" width="108" height="33" fill="#68e3ca"/>
+<text x="366.5" y="236" font-size="17" fill="#101621" font-weight="700" text-anchor="middle">Pair 2</text>
+<rect x="461" y="257" width="144" height="33" fill="#ffbf78"/>
+<text x="533" y="280" font-size="17" fill="#101621" font-weight="700" text-anchor="middle">K16–31</text>
+<path d="M312.5 213L312.5 246" stroke="#101621" stroke-width="1.4" fill="none"/>
+<path d="M461 257L461 290" stroke="#101621" stroke-width="1.4" fill="none"/>
+<rect x="420.5" y="213" width="108" height="33" fill="#68e3ca"/>
+<text x="474.5" y="236" font-size="17" fill="#101621" font-weight="700" text-anchor="middle">Pair 3</text>
+<rect x="605" y="257" width="144" height="33" fill="#ffbf78"/>
+<text x="677" y="280" font-size="17" fill="#101621" font-weight="700" text-anchor="middle">K32–47</text>
+<path d="M420.5 213L420.5 246" stroke="#101621" stroke-width="1.4" fill="none"/>
+<path d="M605 257L605 290" stroke="#101621" stroke-width="1.4" fill="none"/>
+<rect x="528.5" y="213" width="108" height="33" fill="#68e3ca"/>
+<text x="582.5" y="236" font-size="17" fill="#101621" font-weight="700" text-anchor="middle">Pair 4</text>
+<rect x="749" y="257" width="144" height="33" fill="#ffbf78"/>
+<text x="821" y="280" font-size="17" fill="#101621" font-weight="700" text-anchor="middle">K48–63</text>
+<path d="M528.5 213L528.5 246" stroke="#101621" stroke-width="1.4" fill="none"/>
+<path d="M749 257L749 290" stroke="#101621" stroke-width="1.4" fill="none"/>
+<rect x="911" y="213" width="288" height="33" fill="#8cbfff"/>
+<text x="1055" y="236" font-size="17" fill="#101621" font-weight="700" text-anchor="middle">16 writes · 64 clocks</text>
+<rect x="1199" y="213" width="22.5" height="33" fill="#efa1b7"/>
+<path d="M908.75 246L908.75 305" stroke="#eff6ff" stroke-width="1.4" fill="none"/>
+<text x="918.75" y="302" font-size="17" fill="#eff6ff" font-weight="700" text-anchor="start">Capture C on 158</text>
+<text x="317" y="322" font-size="18" fill="#ffbf78" font-weight="700" text-anchor="start">128 consecutive issue clocks</text>
+<text x="36" y="322" font-size="17" fill="#b0c0d5" font-weight="400" text-anchor="start">First issue  27</text>
+<path d="M36 346L1284 346" stroke="#33465d" stroke-width="1.4" fill="none"/>
+<text x="36" y="391" font-size="25" fill="#eff6ff" font-weight="700" text-anchor="start">Direct log</text>
+<text x="1284" y="391" font-size="20" fill="#eff6ff" font-weight="700" text-anchor="end">188 busy clocks</text>
+<text x="36" y="438" font-size="18" fill="#b0c0d5" font-weight="700" text-anchor="start">DMA</text>
+<rect x="200" y="414" width="846" height="33" fill="#212d3e"/>
+<text x="36" y="482" font-size="18" fill="#b0c0d5" font-weight="700" text-anchor="start">Array issue</text>
+<rect x="200" y="458" width="846" height="33" fill="#212d3e"/>
+<rect x="204.5" y="414" width="108" height="33" fill="#68e3ca"/>
+<text x="258.5" y="437" font-size="17" fill="#101621" font-weight="700" text-anchor="middle">Pair 1</text>
+<rect x="317" y="458" width="72" height="33" fill="#ffbf78"/>
+<text x="353" y="481" font-size="17" fill="#101621" font-weight="700" text-anchor="middle">K0–15</text>
+<path d="M204.5 414L204.5 447" stroke="#101621" stroke-width="1.4" fill="none"/>
+<path d="M317 458L317 491" stroke="#101621" stroke-width="1.4" fill="none"/>
+<text x="407" y="481" font-size="16" fill="#b0c0d5" font-weight="700" text-anchor="middle">8</text>
+<rect x="312.5" y="414" width="108" height="33" fill="#68e3ca"/>
+<text x="366.5" y="437" font-size="17" fill="#101621" font-weight="700" text-anchor="middle">Pair 2</text>
+<rect x="425" y="458" width="72" height="33" fill="#ffbf78"/>
+<text x="461" y="481" font-size="17" fill="#101621" font-weight="700" text-anchor="middle">K16–31</text>
+<path d="M312.5 414L312.5 447" stroke="#101621" stroke-width="1.4" fill="none"/>
+<path d="M425 458L425 491" stroke="#101621" stroke-width="1.4" fill="none"/>
+<text x="515" y="481" font-size="16" fill="#b0c0d5" font-weight="700" text-anchor="middle">8</text>
+<rect x="420.5" y="414" width="108" height="33" fill="#68e3ca"/>
+<text x="474.5" y="437" font-size="17" fill="#101621" font-weight="700" text-anchor="middle">Pair 3</text>
+<rect x="533" y="458" width="72" height="33" fill="#ffbf78"/>
+<text x="569" y="481" font-size="17" fill="#101621" font-weight="700" text-anchor="middle">K32–47</text>
+<path d="M420.5 414L420.5 447" stroke="#101621" stroke-width="1.4" fill="none"/>
+<path d="M533 458L533 491" stroke="#101621" stroke-width="1.4" fill="none"/>
+<text x="623" y="481" font-size="16" fill="#b0c0d5" font-weight="700" text-anchor="middle">8</text>
+<rect x="528.5" y="414" width="108" height="33" fill="#68e3ca"/>
+<text x="582.5" y="437" font-size="17" fill="#101621" font-weight="700" text-anchor="middle">Pair 4</text>
+<rect x="641" y="458" width="72" height="33" fill="#ffbf78"/>
+<text x="677" y="481" font-size="17" fill="#101621" font-weight="700" text-anchor="middle">K48–63</text>
+<path d="M528.5 414L528.5 447" stroke="#101621" stroke-width="1.4" fill="none"/>
+<path d="M641 458L641 491" stroke="#101621" stroke-width="1.4" fill="none"/>
+<rect x="735.5" y="414" width="288" height="33" fill="#8cbfff"/>
+<text x="879.5" y="437" font-size="17" fill="#101621" font-weight="700" text-anchor="middle">16 writes · 64 clocks</text>
+<rect x="1023.5" y="414" width="22.5" height="33" fill="#efa1b7"/>
+<path d="M733.25 447L733.25 506" stroke="#eff6ff" stroke-width="1.4" fill="none"/>
+<text x="743.25" y="503" font-size="17" fill="#eff6ff" font-weight="700" text-anchor="start">Capture C on 119</text>
+<text x="317" y="523" font-size="18" fill="#ffbf78" font-weight="700" text-anchor="start">Three 8-clock gaps waiting for the next pair</text>
+<text x="36" y="523" font-size="17" fill="#b0c0d5" font-weight="400" text-anchor="start">First issue  27</text>
+<path d="M36 550L1284 550" stroke="#33465d" stroke-width="1.4" fill="none"/>
+<text x="36" y="588" font-size="20" fill="#68e3ca" font-weight="700" text-anchor="start">Packed INT8 output</text>
+<text x="264" y="588" font-size="19" fill="#eff6ff" font-weight="400" text-anchor="start">Conversion takes 16 clocks. Four writes replace sixteen, saving 32 clocks overall.</text>
+<text x="36" y="623" font-size="18" fill="#b0c0d5" font-weight="400" text-anchor="start">The CPU sets up the job before this interval and reads C afterward. Real host memory adds latency.</text>
+</svg>

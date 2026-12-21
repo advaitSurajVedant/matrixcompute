@@ -6,15 +6,22 @@ import operator
 import shutil
 import sys
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
 
-import reference as ref
-from measure import ROOT, simulate, synthesize
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from bench import reference as ref
+from bench.measure import ROOT, simulate, synthesize
+from host.golden import matmul
 
 CORES = (("exact", ref.exact), ("direct", ref.direct), ("standard", operator.mul))
 
 
 def parse_args():
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--jobs", type=int, choices=(1, 2, 3), default=3,
+                   help="parallel core builds, use 1 on memory-constrained machines")
     p.add_argument("--rows", type=int, choices=(1, 2, 4, 8, 16), default=16)
     p.add_argument("--a-bits", type=int, choices=(4, 8), default=8)
     p.add_argument("--b-bits", type=int, choices=(4, 8), default=4)
@@ -41,32 +48,41 @@ def parse_args():
 
 def main():
     args = parse_args()
-    config = {k: v for k, v in vars(args).items() if k not in ("sim_only", "liberty")}
+    config = {k: v for k, v in vars(args).items() if k not in ("sim_only", "liberty", "jobs")}
     tag = f"a{args.a_bits}_b{args.b_bits}_r{args.rows}_{args.m}x{args.k}x{args.n}_s{args.seed}"
     work = ROOT / "build" / "bench" / tag
     work.mkdir(parents=True, exist_ok=True)
     a, b = ref.workload(args)
-    ideal = ref.matmul(a, b, operator.mul)
+    ideal = matmul(a, b, a_bits=args.a_bits, b_bits=args.b_bits)
     pairs = ref.write_tiles(work / "tiles.txt", args, a, b)
-    results = []
-    for core, (name, multiply) in enumerate(CORES):
+
+    def check(core):
+        name, multiply = CORES[core]
         print(f"Checking {name} ({tag})", flush=True)
         folder = work / name
         folder.mkdir(exist_ok=True)
         shutil.copyfile(work / "tiles.txt", folder / "tiles.txt")
         simulate(folder, args, core, pairs)
-        predicted = ref.matmul(a, b, ref.direct) if multiply is ref.direct else ideal
+        predicted = ideal
+        if name == "direct":
+            predicted = matmul(a, b, a_bits=args.a_bits, b_bits=args.b_bits, core=name)
         result = ref.score(folder / "results.txt", predicted, ideal, args)
         result.update(ref.scalar_errors(multiply, args.a_bits, args.b_bits))
-        print(f"  {result['cycles']} clocks, {result['frobenius_pct']}% matrix error", flush=True)
-        results.append(dict(core=name, **config, **result))
+        print(f"  {name}: {result['cycles']} clocks, {result['frobenius_pct']}% matrix error", flush=True)
+        return dict(core=name, **config, **result)
 
-    if not args.sim_only:
-        for core, result in enumerate(results):
-            name = result['core']
-            print(f"Mapping {name}", flush=True)
-            result.update(synthesize(work / name, args, core))
-            print(f"  {result['generic_cells']} cells, {result['logic_levels']} levels", flush=True)
+    def map_core(core):
+        name = CORES[core][0]
+        print(f"Mapping {name}", flush=True)
+        cost = synthesize(work / name, args, core)
+        print(f"  {name}: {cost['generic_cells']} cells, {cost['logic_levels']} levels", flush=True)
+        return cost
+
+    with ThreadPoolExecutor(max_workers=args.jobs) as workers:
+        results = list(workers.map(check, range(len(CORES))))
+        if not args.sim_only:
+            for result, cost in zip(results, workers.map(map_core, range(len(CORES)))):
+                result.update(cost)
 
     csv_path = work / "compare.csv"
     with csv_path.open("w", encoding="ascii", newline="") as output:

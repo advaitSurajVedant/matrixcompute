@@ -30,12 +30,12 @@ if os.name == "nt":
         os.environ["PATH"] = os.environ.get("PATH", "") + os.pathsep + str(mingw)
 
 
-def run(*cmd):
+def run(*cmd, cwd=ROOT):
     print("+", *cmd, flush=True)
     start = time.monotonic()
     timeout = int(os.environ.get("SIM_TIMEOUT", 90)) if cmd[0] == "vvp" else None
     try:
-        subprocess.run(cmd, cwd=ROOT, check=True, timeout=timeout)
+        subprocess.run(cmd, cwd=cwd, check=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         sys.exit(f"{cmd[2]} exceeded {timeout}s. Override with SIM_TIMEOUT=180.")
     print(f"  {time.monotonic()-start:.2f}s", flush=True)
@@ -76,6 +76,22 @@ def simulate(args):
             run("vvp", "-n", binary, *mode)
 
 
+def golden_test(args):
+    from bench import replay
+
+    need("iverilog", "vvp")
+    config = parameters(args)
+    top = "tb_matrix_replay"
+    folder = ROOT / "build" / ("golden_" + "_".join(map(str, config.values())))
+    folder.mkdir(exist_ok=True)
+    expected = replay.prepare(folder, args)
+    params = [f"-P{top}.{k}={v}" for k, v in config.items()]
+    run("iverilog", "-g2012", "-Wall", "-s", top, *params, "-o", folder / "test.vvp",
+        *PROCESSOR, f"tb/{top}.sv")
+    run("vvp", "-n", "test.vvp", cwd=folder)
+    replay.check(folder, expected)
+
+
 def synth(args):
     need("yosys")
     top = args.top
@@ -102,7 +118,7 @@ def synth(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", nargs="?", default="test",
-                        choices=["doctor", "model", "compile", "sim", "demo", "profile", "test", "synth", "fpga"])
+                        choices=["doctor", "model", "golden", "compile", "sim", "demo", "profile", "test", "synth", "fpga"])
     parser.add_argument("--bench", choices=["all", *BENCHES], default="all")
     parser.add_argument("--top", choices=list(TOPS), default="matrix_processor")
     parser.add_argument("--core", choices=list(CORES), default="exact")
@@ -115,6 +131,8 @@ def main():
             print(name, shutil.which(name) or "missing")
         return
     (ROOT / "build").mkdir(exist_ok=True)
+    if args.action == "golden":
+        golden_test(args)
     if args.action == "test":
         run(sys.executable, "-m", "unittest", "discover", "-s", "host")
     if args.action in ("model", "test"):
