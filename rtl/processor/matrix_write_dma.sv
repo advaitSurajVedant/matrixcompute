@@ -10,7 +10,9 @@ module matrix_write_dma #(
 ) (
     input  wire         clk, rst, enable,
     input  wire         tile_valid, tile_final,
-    input  wire [63:0]  tile_addr,
+    input  wire         job_launch,
+    input  wire [63:0]  c_addr,
+    output logic [63:0] tile_addr,
     input  wire [4:0]   tile_beats,
     input  wire [511:0] tile_data,
     output logic [3:0]  beat,
@@ -36,6 +38,14 @@ module matrix_write_dma #(
     localparam integer COUNT_BITS = $clog2(MAX_WRITE_OUTSTANDING + 1);
     logic [COUNT_BITS-1:0] posted;
     logic [4:0] issued;
+
+    // Results retire in row-major order. Keep the old base through the last
+    // AW and W, even when a replacement arrives on the release edge.
+    always_ff @(posedge clk) begin
+        if (job_launch) tile_addr <= c_addr;
+        else if (tile_done && !tile_final)
+            tile_addr <= tile_addr + {53'd0, tile_beats, 6'd0};
+    end
 
     // issued is the exclusive end of the current burst, measured in tile beats.
     wire [63:0] next_addr = tile_addr + {53'd0, issued, 6'd0};

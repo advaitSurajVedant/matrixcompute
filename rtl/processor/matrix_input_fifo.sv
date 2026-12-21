@@ -10,7 +10,6 @@ module matrix_input_fifo #(
     input  wire clk, rst, reuse_a,
     output wire space,
     input  wire push,
-    input  wire [63:0] dest,
     input  wire is_first, is_last, final_tile,
     input  wire [4:0] k_count, row_count, col_count,
     output logic [PTR-1:0] reserve_ptr,
@@ -24,14 +23,13 @@ module matrix_input_fifo #(
     output wire [256*A_BITS-1:0] a_tile,
     output wire [256*B_BITS-1:0] b_tile,
     output wire first_k, last_k, pair_final,
-    output wire [4:0] valid_k, pair_rows, pair_cols,
-    output wire [63:0] pair_dest
+    output wire [4:0] valid_k, pair_rows, pair_cols
 );
     localparam integer BEATS = (A_BITS+B_BITS)/2;
     logic [PTR-1:0] head;
     logic [$clog2(INPUT_DEPTH+1)-1:0] used;
     logic [INPUT_DEPTH-1:0] full;
-    logic [81:0] metadata [0:INPUT_DEPTH-1];
+    logic [17:0] metadata [0:INPUT_DEPTH-1];
     logic [2:0] arrived [0:INPUT_DEPTH-1];
 
     wire [256*A_BITS-1:0] fresh;
@@ -57,7 +55,7 @@ module matrix_input_fifo #(
 
     assign space = used < INPUT_DEPTH;
     assign pair_valid = full[head];
-    assign {pair_dest, first_k, last_k, pair_final, valid_k, pair_rows, pair_cols} = metadata[head];
+    assign {first_k, last_k, pair_final, valid_k, pair_rows, pair_cols} = metadata[head];
 
     for (genvar s = 0; s < BEATS; s = s+1) begin : banks
         logic [511:0] words [0:INPUT_DEPTH-1];
@@ -83,7 +81,7 @@ module matrix_input_fifo #(
         end else begin
             if (push) begin
                 arrived[reserve_ptr] <= hit ? A_BITS/2 : 0;
-                metadata[reserve_ptr] <= {dest, is_first, is_last, final_tile,
+                metadata[reserve_ptr] <= {is_first, is_last, final_tile,
                                           k_count, row_count, col_count};
                 reserve_ptr <= next_slot(reserve_ptr);
             end

@@ -99,16 +99,16 @@ module matrix_processor #(
     wire [2:0] fetch_bank, data_bank;
     wire address_valid, space, is_first, is_last, final_tile;
     wire [4:0] k_count, row_count, col_count;
-    wire [63:0] src_a, src_b, dest;
+    wire [63:0] src_a, src_b;
     wire push, advance, later_column;
     // One panel holds four K blocks. Longer reductions use ordinary reads.
     wire reuse_a = A_PANEL && depth <= 4 && later_column;
 
     matrix_address #(.A_BITS(A_BITS), .B_BITS(B_BITS)) addresses (
-        .clk(clk), .rst(rst), .launch(launch), .advance(advance), .wide_out(wide_out),
-        .a_addr(a_addr), .b_addr(b_addr), .c_addr(c_addr), .a_stride(a_stride), .b_stride(b_stride),
+        .clk(clk), .rst(rst), .launch(launch), .advance(advance),
+        .a_addr(a_addr), .b_addr(b_addr), .a_stride(a_stride), .b_stride(b_stride),
         .rows(rows), .cols(cols), .depth(depth), .m_tail(m[3:0]), .n_tail(n[3:0]), .k_tail(k[3:0]),
-        .later_column(later_column), .valid(address_valid), .src_a(src_a), .src_b(src_b), .dest(dest),
+        .later_column(later_column), .valid(address_valid), .src_a(src_a), .src_b(src_b),
         .first_k(is_first), .last_k(is_last), .final_tile(final_tile),
         .valid_k(k_count), .valid_rows(row_count), .valid_cols(col_count)
     );
@@ -139,24 +139,22 @@ module matrix_processor #(
     // the address generator has already moved on to a different output tile.
     wire pair_valid, pop, first_k, last_k, pair_final;
     wire [4:0] valid_k, pair_rows, pair_cols;
-    wire [63:0] pair_dest;
     wire [256*A_BITS-1:0] a_tile;
     wire [256*B_BITS-1:0] b_tile;
 
     matrix_input_fifo #(.A_BITS(A_BITS), .B_BITS(B_BITS), .INPUT_DEPTH(INPUT_DEPTH), .A_PANEL(A_PANEL)) inputs_q (
-        .clk(clk), .rst(job_reset), .reuse_a(reuse_a), .space(space), .push(push), .dest(dest),
+        .clk(clk), .rst(job_reset), .reuse_a(reuse_a), .space(space), .push(push),
         .is_first(is_first), .is_last(is_last), .final_tile(final_tile),
         .k_count(k_count), .row_count(row_count), .col_count(col_count),
         .reserve_ptr(reserve_ptr), .data_slot(data_slot), .data_bank(data_bank),
         .data_valid(data_valid && running), .data(data),
         .pair_valid(pair_valid), .pop(pop), .a_tile(a_tile), .b_tile(b_tile),
         .first_k(first_k), .last_k(last_k), .valid_k(valid_k), .pair_final(pair_final),
-        .pair_rows(pair_rows), .pair_cols(pair_cols), .pair_dest(pair_dest)
+        .pair_rows(pair_rows), .pair_cols(pair_cols)
     );
 
     wire in_valid, in_ready, out_valid, out_ready;
     wire output_space, capture, result_final;
-    wire [63:0] result_addr;
     wire [4:0] result_rows, result_cols;
     wire [8191:0] c_tile;
     wire core_rst = rst || !running;
@@ -164,11 +162,11 @@ module matrix_processor #(
     matrix_dispatch dispatch (
         .clk(clk), .running(running),
         .pair_valid(pair_valid), .first_k(first_k), .pair_final(pair_final),
-        .pair_dest(pair_dest), .pair_rows(pair_rows), .pair_cols(pair_cols),
+        .pair_rows(pair_rows), .pair_cols(pair_cols),
         .pop(pop), .in_valid(in_valid), .in_ready(in_ready),
         .out_valid(out_valid), .out_ready(out_ready),
         .output_space(output_space), .capture(capture), .result_final(result_final),
-        .result_addr(result_addr), .result_rows(result_rows), .result_cols(result_cols)
+        .result_rows(result_rows), .result_cols(result_cols)
     );
 
     matrix_multiply #(.A_BITS(A_BITS), .B_BITS(B_BITS), .CORE(CORE), .ROWS(ROWS),
@@ -190,14 +188,15 @@ module matrix_processor #(
 
     matrix_output_fifo #(.A_BITS(A_BITS), .OUTPUT_DEPTH(OUTPUT_DEPTH)) outputs_q (
         .clk(clk), .rst(job_reset), .wide_out(wide_out), .space(output_space),
-        .capture(capture), .result_addr(result_addr), .result_rows(result_rows),
+        .capture(capture), .result_rows(result_rows),
         .result_cols(result_cols), .result_final(result_final), .c_tile(c_tile),
-        .tile_valid(tile_valid), .tile_final(tile_final), .tile_addr(tile_addr),
+        .tile_valid(tile_valid), .tile_final(tile_final),
         .tile_beats(tile_beats), .beat(beat), .tile_data(tile_data), .tile_done(tile_done)
     );
 
     matrix_write_dma #(.MAX_WRITE_OUTSTANDING(MAX_WRITE_OUTSTANDING)) write_dma (
         .clk(clk), .rst(job_reset), .enable(running),
+        .job_launch(launch), .c_addr(c_addr),
         .tile_valid(tile_valid), .tile_final(tile_final), .tile_addr(tile_addr), .tile_beats(tile_beats),
         .tile_data(tile_data), .beat(beat), .tile_done(tile_done),
         .idle(write_idle), .error(write_error),

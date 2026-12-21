@@ -154,7 +154,7 @@ Run `python3 -m bench.traffic` to check 23 small RTL profiles and generate `buil
 - `make diagnose GROUP=panel` measures actual RTL. With `A_PANEL=1`, the first column stores each A block on FIFO pop. Later columns reserve slots with A already credited. Ordered dispatch ensures that all hits follow the fill and precede replacement by the next row. No cache entry survives logically into another command. K above 64 takes the normal path. Run `make golden CORE=direct A_PANEL=1` to check reordered responses.
 - The rectangle uses 768 B of a 1 KiB panel. Reads fall from 6,912 B to 3,840 B. Ideal and delayed runs retain 272 and 496 clocks. With three idle clocks per read beat, A reuse cuts 463 clocks to 303. Isolated FIFO mapping grew from 124 to 2,206 logic LUTs and 228 to 375 RAM32M16 primitives, so this is opt-in.
 - A modeled B cache (1,152 B) alone would reduce reads to 5,760 B, or 2,688 B with both panels. The model assumes sufficient ports. At K=4096 an A panel alone would need 64 KiB.
-- Full overlap of the five intermediate drains would cut 272 clocks to 247, with no gain at that slow read rate. It would require preserving destination metadata and protecting the previous result if writes stall. The RTL keeps the current handoff.
+- Full overlap of the five intermediate drains would cut 272 clocks to 247, with no gain at that slow read rate. It would require preserving edge sizes and the final flag and protecting the previous result if writes stall. The RTL keeps the current handoff.
 - Direct consumes 24 B per clock on full tiles, exact 12. Three idle clocks per beat supply 16. Additional FIFO entries only postpone direct starvation.
 
 Run `python3 -m bench.host_time` to measure Python packing, mock submission, mock polling and unpacking separately. Submission uses two reads and eleven writes. `wait(read32, spin_reads=1)` allows one immediate retry before the usual 1 ms sleeps. Default zero preserves polling behavior. Mock callbacks exclude PCIe, mapping and DMA costs.
@@ -250,15 +250,19 @@ Follow the [top-level diagram](docs/diagrams/architecture.svg) from START to wri
 | [matrix_processor.sv](rtl/processor/matrix_processor.sv) | Connects the command registers, DMA engines, queues and multiply core for one job. |
 | [matrix_regs.sv](rtl/processor/matrix_regs.sv) | Locks CPU arguments on START and exposes status over AXI4-Lite. |
 | [matrix_descriptor.sv](rtl/processor/matrix_descriptor.sv) | Checks dimensions and address ranges, then derives padded tile counts and strides. |
-| [matrix_address.sv](rtl/processor/matrix_address.sv) | Walks C tiles in row order and computes A, B and C addresses for each K block. |
+| [matrix_address.sv](rtl/processor/matrix_address.sv) | Generates A and B addresses in output row, column and K order. |
 | [matrix_scheduler.sv](rtl/processor/matrix_scheduler.sv) | Reserves a slot on A and advances the address generator on B. |
 | [matrix_read_dma.sv](rtl/processor/matrix_read_dma.sv) | Splits reads at pages and maps each live ID to its FIFO slot, next bank and expected end. |
 | [matrix_input_fifo.sv](rtl/processor/matrix_input_fifo.sv) | Counts returned beats per slot and releases complete pairs to the core in request order. |
-| [matrix_dispatch.sv](rtl/processor/matrix_dispatch.sv) | Saves the destination and edge sizes, holding off result acceptance when the output is full. |
+| [matrix_dispatch.sv](rtl/processor/matrix_dispatch.sv) | Saves the final flag and edge sizes, holding off result acceptance when the output is full. |
 | [matrix_multiply.sv](rtl/processor/matrix_multiply.sv) | Accepts successive K blocks for one C tile and connects the four compute stages below. |
 | [matrix_output_fifo.sv](rtl/processor/matrix_output_fifo.sv) | Zeros padded lanes and holds each tile until its payload is accepted. |
-| [matrix_write_dma.sv](rtl/processor/matrix_write_dma.sv) | Sends address and data independently and tracks outstanding responses across tiles. |
+| [matrix_write_dma.sv](rtl/processor/matrix_write_dma.sv) | Owns the C pointer, sends AW and W independently and tracks replies across tiles. |
 | [matrix_completion.sv](rtl/processor/matrix_completion.sv) | Starts validated jobs, orders final writes by readback and drains active transfers on fault. |
+
+Read replies can interleave because the ID selects a reserved slot. Only a complete head can leave, including on a panel hit. The core finishes one reduction at a time and the output queue also releases in order. Consequently tile number `t` always writes to `C + t × tile_bytes` regardless of either queue depth.
+
+The writer loads the locked C base on valid launch. On a nonfinal `tile_done` it advances by 1,024 bytes wide or `32 × A_BITS` bytes packed. The old address applies through the last AW and W handshakes, even on same-edge replacement. Neither partial bursts nor delayed replies move it. The last base stays available for the final 64-byte readback.
 
 ### Compute core
 

@@ -63,7 +63,8 @@ module tb_matrix_processor #(
     integer busy_clocks, issue_clocks, first_issue, first_result, starved, overlap;
     integer fail_read, fail_write, bad_last, tail_k;
     logic monitor_pairs, cross_fault, late_fault;
-    integer resume_write;
+    integer resume_write, beats_per_c;
+    logic delay_aw, delay_w;
 
     integer cycles = 0, command_start = 0;
     task automatic tick;
@@ -116,7 +117,8 @@ module tb_matrix_processor #(
             check_depth = (k+15)/16;
             tail_k = k - 16*(check_depth-1);
             pair_count = ((m+15)/16)*check_cols*check_depth;
-            output_beats = ((m+15)/16)*check_cols*(flags[0] ? 16 : A_BYTES/64);
+            beats_per_c = flags[0] ? 16 : A_BYTES/64;
+            output_beats = ((m+15)/16)*check_cols*beats_per_c;
             write_reg('h08, src[31:0]); write_reg('h0c, src[63:32]);
             write_reg('h10, B[31:0]);  write_reg('h14, B[63:32]);
             write_reg('h18, dest[31:0]); write_reg('h1c, dest[63:32]);
@@ -135,6 +137,9 @@ module tb_matrix_processor #(
             if (value !== expected) $fatal(1, "STATUS=%h, expected %h", value, expected);
             read_reg(4,value);
             if (value !== expected) $fatal(1, "Lost sticky completion");
+            if ((code == 2 || code == 3 || code == 4 || code == 7) &&
+                dma_seen)
+                $fatal(1, "DMA on rejected descriptor, fault %0d", code);
             if (reads != requested || writes != addressed || aw_count != b_count ||
                 m_axi_rvalid || m_axi_bvalid) $fatal(1, "Outstanding transfers at completion");
             if ({m_axi_arvalid,m_axi_awvalid,m_axi_wvalid} !== 0)
@@ -297,6 +302,8 @@ module tb_matrix_processor #(
             finish_job(fail_fence ? 5 : 0);
             monitor_pairs = 0;
             if (accepted != pair_count) $fatal(1, "Missing or duplicated multiply inputs");
+            if (releases != mt*nt || fence_ok !== !fail_fence)
+                $fatal(1, "Incorrect C release count or readback status");
             if (reads != read_beats + 1 || writes != output_beats)
                 $fatal(1, "Incorrect transfer count including fence");
             if (peak_reads > MAX_READ_OUTSTANDING || peak_writes > MAX_WRITE_OUTSTANDING)
@@ -327,6 +334,7 @@ module tb_matrix_processor #(
         if (!$value$plusargs("write_delay=%d", write_delay)) write_delay = 0;
         if (!$value$plusargs("read_gap=%d", read_gap)) read_gap = 0;
         if (!$value$plusargs("write_gap=%d", write_gap)) write_gap = 0;
+        delay_aw = 0; delay_w = 0;
         clk = 0; rst = 1; monitor_pairs = 0; cross_fault = 0; late_fault = 0;
         s_axil_awvalid = 0; s_axil_wvalid = 0; s_axil_arvalid = 0;
         fail_read = -1; fail_write = -1; bad_last = -1;
@@ -466,6 +474,19 @@ module tb_matrix_processor #(
         run_job(1,1,1,1,0,0);
         run_job(1,1,1,0,0,1);
         run_job(1,1,1,0,0,0);
+
+        // Adjacent jobs change both base halves and format. Split the first
+        // burst across 4 KiB and carry into the next high address word.
+        C = 64'h4_ffff_ffc0;
+        delay_aw = 1;
+        run_job(1,33,1,1,0,0);
+        if (OUTPUT_DEPTH == 1 && replacements == 0)
+            $fatal(1, "No simultaneous output release and replacement");
+        delay_aw = 0;
+        C = 64'h7_0000_1fc0;
+        delay_w = 1;
+        run_job(17,19,3,0,2,0);
+        delay_w = 0;
         $display("PASS: processor A%0d B%0d core=%0d rows=%0d cycles=%0d",
                  A_BITS,B_BITS,CORE,ROWS,cycles);
         $finish;

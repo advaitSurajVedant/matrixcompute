@@ -95,7 +95,7 @@
 <rect x="52" y="592" width="268" height="125" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
 <rect x="52" y="592" width="4" height="125" rx="0" fill="#ffc079" stroke="none" stroke-width="1.5"/>
 <text x="66" y="623" font-size="18" fill="#ffc079" font-weight="700" text-anchor="start" class="mono">matrix_dispatch.sv</text>
-<text x="66" y="652" font-size="17" fill="#f4f8fe" font-weight="400" text-anchor="start">Save C tags on first K</text>
+<text x="66" y="652" font-size="17" fill="#f4f8fe" font-weight="400" text-anchor="start">Save edges on first K</text>
 <text x="66" y="676" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Send pairs to the core</text>
 <text x="66" y="700" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Gate result on free space</text>
 <path d="M964 655H928" fill="none" stroke="#88bcff" stroke-width="2.6" marker-end="url(#arr0)"/>
@@ -128,7 +128,7 @@
 <rect x="964" y="800" width="268" height="152" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
 <rect x="964" y="800" width="4" height="152" rx="0" fill="#64e5cf" stroke="none" stroke-width="1.5"/>
 <text x="978" y="831" font-size="18" fill="#64e5cf" font-weight="700" text-anchor="start" class="mono">matrix_write_dma.sv</text>
-<text x="978" y="860" font-size="17" fill="#f4f8fe" font-weight="400" text-anchor="start">Track replies across tiles</text>
+<text x="978" y="860" font-size="17" fill="#f4f8fe" font-weight="400" text-anchor="start">Advance C on release</text>
 <text x="978" y="884" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">16 INT32 or 4 INT8 beats</text>
 <text x="978" y="908" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Up to 24 bursts in flight</text>
 <path d="M603 905H660" fill="none" stroke="#ffc079" stroke-width="2.6" marker-end="url(#arr2)"/>

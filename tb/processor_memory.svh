@@ -3,8 +3,8 @@ wire [74:0] aw_payload = {m_axi_awaddr, m_axi_awlen, m_axi_awsize};
 logic [90:0] held_ar;
 logic [74:0] held_aw;
 logic hold_second_w, stall_result;
-wire [8266:0] result_payload = {dut.result_addr, dut.result_final, dut.result_rows, dut.result_cols, dut.c_tile};
-logic [8266:0] held_result;
+wire [8202:0] result_payload = {dut.result_final, dut.result_rows, dut.result_cols, dut.c_tile};
+logic [8202:0] held_result;
 logic [512:0] held_w;
 logic stall_ar, stall_aw, stall_w;
 
@@ -12,6 +12,9 @@ logic stall_ar, stall_aw, stall_w;
 // prevent the next address from being accepted.
 integer read_due [0:511], write_due [0:511];
 integer next_read, next_write, logical_beat;
+integer releases, replacements, aw_hold, w_hold;
+logic fence_ok, dma_seen;
+localparam integer LONG_STALL = 96;
 task automatic enqueue_read;
     integer p, beat, i, j, t, size, offset;
     logic [63:0] addr;
@@ -99,10 +102,10 @@ endtask
 // +profile keeps request channels ready. Other runs stagger each
 // channel and hold responses, including the first B, to exercise queue limits.
 assign m_axi_arready = !rst && (profile || cycles%5 > 1);
-assign m_axi_awready = !rst && (profile || cycles%7 > 3);
+assign m_axi_awready = !rst && aw_hold == 0 && (profile || cycles%7 > 3);
 // Hold W through the failing R or B handshake and two subsequent clocks.
 // The ordinary W stability assertion covers the entire stall.
-assign m_axi_wready = !rst && ((cross_fault || hold_second_w) ? (resume_write >= 0 && cycles >= resume_write)
+assign m_axi_wready = !rst && w_hold == 0 && ((cross_fault || hold_second_w) ? (resume_write >= 0 && cycles >= resume_write)
                                            : (profile ? cycles >= next_write : cycles%4 != 1));
 
 wire hold_for_second = fail_write == 0 && (late_fault || output_beats == 16) &&
@@ -110,6 +113,12 @@ wire hold_for_second = fail_write == 0 && (late_fault || output_beats == 16) &&
 
 always @(posedge clk) begin : memory
     if (rst || dut.start) begin
+        releases = 0;
+        replacements = 0;
+        fence_ok = 0;
+        dma_seen = 0;
+        aw_hold <= delay_aw ? LONG_STALL : 0;
+        w_hold <= delay_w ? LONG_STALL : 0;
         logical_beat = 0; requested = 0; addressed = 0; reads = 0; writes = 0;
         aw_count = 0; w_count = 0; b_count = 0; checked_w = 0;
         inflight = 0; peak_reads = 0; peak_writes = 0;
@@ -126,6 +135,23 @@ always @(posedge clk) begin : memory
         m_axi_rvalid <= 0;
         m_axi_bvalid <= 0;
     end else begin
+        if (m_axi_arvalid || m_axi_awvalid || m_axi_wvalid) dma_seen = 1;
+        // Count actual stalled VALID cycles. The other channel stays independent.
+        if (m_axi_awvalid && aw_hold > 0) aw_hold <= aw_hold-1;
+        if (m_axi_wvalid && w_hold > 0) w_hold <= w_hold-1;
+        if (delay_aw && aw_count == 0 && m_axi_awvalid && m_axi_awready && w_count == 0)
+            $fatal(1, "Expected WLAST before first AW");
+        if (delay_w && writes == 0 && m_axi_wvalid && m_axi_wready && aw_count == 0)
+            $fatal(1, "Expected AW before first W");
+
+        // Check the retiring tile independently of any producer-side counters.
+        // Keep checking during backpressure and through the last fault-drain beat.
+        if (dut.busy && dut.tile_valid && dut.tile_addr !== C + releases*beats_per_c*64)
+            $fatal(1, "C base changed at tile %0d: got %h expected %h",
+                   releases, dut.tile_addr, C + releases*beats_per_c*64);
+        if (dut.done && !fence_ok)
+            $fatal(1, "DONE before successful final readback");
+
         if (stall_ar && (!m_axi_arvalid || ar_payload !== held_ar)) $fatal(1, "AR changed while stalled");
         if (stall_aw && (!m_axi_awvalid || aw_payload !== held_aw)) $fatal(1, "AW changed while stalled");
         if (stall_w && (!m_axi_wvalid || {m_axi_wlast,m_axi_wdata} !== held_w)) $fatal(1, "W changed while stalled");
@@ -147,6 +173,9 @@ always @(posedge clk) begin : memory
                     $fatal(1, "Expected read error during stalled write");
                 resume_write <= cycles + 3;
             end
+            if (read_addr[reads] == C + 64*(output_beats-1) &&
+                {m_axi_rresp,m_axi_rlast} === 3'b001)
+                fence_ok = 1;
             if (read_last[reads]) inflight = inflight-1;
             reads = reads+1;
             next_read = cycles + read_gap;
@@ -165,6 +194,12 @@ always @(posedge clk) begin : memory
             consume_write();
             if (late_fault && m_axi_wlast) hold_second_w <= 1;
             next_write <= cycles + 1 + write_gap;
+        end
+        if (dut.tile_done) begin
+            releases = releases + 1;
+            if (writes != releases*beats_per_c || addressed != writes)
+                $fatal(1, "Released C tile %0d at AW beat %0d W beat %0d", releases, addressed, writes);
+            if (dut.capture) replacements = replacements + 1;
         end
         // Check WLAST even if write data preceded its address.
         while (checked_w < addressed && checked_w < writes) begin

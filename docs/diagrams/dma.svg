@@ -51,7 +51,7 @@
 <rect x="58" y="538" width="350" height="140" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
 <rect x="58" y="538" width="4" height="140" rx="0" fill="#ffc079" stroke="none" stroke-width="1.5"/>
 <text x="76" y="569" font-size="22" fill="#ffc079" font-weight="700" text-anchor="start">Burst planner</text>
-<text x="76" y="599" font-size="19" fill="#f4f8fe" font-weight="400" text-anchor="start">From matrix_output_fifo.sv</text>
+<text x="76" y="599" font-size="19" fill="#f4f8fe" font-weight="400" text-anchor="start">C advances on tile release</text>
 <text x="76" y="624" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">Take up to four beats</text>
 <text x="76" y="649" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">Stop at the page boundary</text>
 <rect x="481" y="529" width="358" height="69" rx="4" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
