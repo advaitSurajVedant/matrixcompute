@@ -21,6 +21,7 @@ jobs:
       - name: Models and host
         run: |
           python3 -m unittest discover -s host -v
+          python3 scripts/check_diagrams.py
           python3 run.py model
           python3 bench/pipeline.py --k 64 --gap 128
           bash -n tb/uvm/run.sh

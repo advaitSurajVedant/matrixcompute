@@ -3,7 +3,7 @@
 
 // Decode the locked job into padded tile counts and byte strides. Validate
 // every DMA range before the scheduler can issue its first memory request.
-// The scheduler checks fault at START and uses the stable strides throughout.
+// Completion checks fault at START. The address generator uses the strides.
 module matrix_descriptor #(
     parameter integer A_BITS = 8, B_BITS = 4
 ) (

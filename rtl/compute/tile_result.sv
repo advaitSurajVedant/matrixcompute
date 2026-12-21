@@ -3,7 +3,7 @@
 
 // Own the output handshake after the final product retires. Narrow mode
 // reuses 16 shifters over 16 clocks. Wide mode exposes the completed sums
-// immediately. Both paths keep the tile stable until the scheduler takes it.
+// immediately. Both paths keep the tile stable until the dispatcher accepts it.
 module tile_result #(parameter integer A_BITS = 8) (
     input  wire clk, rst, complete, wide_out,
     input  wire [4:0] shift,

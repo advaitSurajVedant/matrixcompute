@@ -7,7 +7,7 @@
 <text x="40" y="53" font-size="32" text-anchor="start" fill="#f4f7fc" font-weight="700">When does each lane see the first product?</text>
 <text x="40" y="91" font-size="21" text-anchor="start" fill="#b4c6de" font-weight="400">4 × 4 example. Each square holds one C accumulator. Numbers show the first issue clock, before multiplier latency.</text>
 <path d="M660 132V641" stroke="#34455e" fill="none" stroke-width="1.5" />
-<text x="333" y="151" font-size="25" text-anchor="middle" fill="#68e3ca" font-weight="700">Broadcast  /  current RTL</text>
+<text x="333" y="151" font-size="25" text-anchor="middle" fill="#68e3ca" font-weight="700">Broadcast  /  rtl/compute/matrix_array.sv</text>
 <text x="333" y="184" font-size="18" text-anchor="middle" fill="#b4c6de" font-weight="400">Each row and column has a shared wire.</text>
 <text x="59" y="306" font-size="19" text-anchor="middle" fill="#68e3ca" font-weight="700">A0</text>
 <text x="177" y="223" font-size="19" text-anchor="middle" fill="#8cbfff" font-weight="700">B0</text>
@@ -98,7 +98,7 @@
 <path d="M531 603V594" stroke="#68e3ca" fill="none" stroke-width="2.4" marker-end="url(#a68e3ca)"/>
 <path d="M477 560H490" stroke="#8cbfff" fill="none" stroke-width="2.4" marker-end="url(#a8cbfff)"/>
 <text x="333" y="632" font-size="19" text-anchor="middle" fill="#f4f7fc" font-weight="700">Every lane starts together on clock 1.</text>
-<text x="978" y="151" font-size="25" text-anchor="middle" fill="#ffd199" font-weight="700">Nearest-neighbor systolic</text>
+<text x="978" y="151" font-size="25" text-anchor="middle" fill="#ffd199" font-weight="700">Systolic  /  comparison only</text>
 <text x="978" y="184" font-size="18" text-anchor="middle" fill="#b4c6de" font-weight="400">Each arrow between lanes takes a clock.</text>
 <text x="704" y="306" font-size="19" text-anchor="middle" fill="#68e3ca" font-weight="700">A0</text>
 <text x="822" y="223" font-size="19" text-anchor="middle" fill="#8cbfff" font-weight="700">B0</text>

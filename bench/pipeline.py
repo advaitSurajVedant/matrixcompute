@@ -1,9 +1,9 @@
-"""Optimistic steady-state bounds for a proposed 16x16 W4A8 pipeline.
+"""Compare a shared DMA port with independent reads and writes for W4A8.
 
 Full INT32 output tiles stream across jobs with independent fetch, issue and
-writeback. One shared DMA port, no reuse, one issue per clock, one C bank
+writeback. No reuse, one issue per clock, one C bank
 reserved from first issue until its last write. Excludes startup, fencing,
-arbitration and extra latency. These are design bounds, not RTL timings.
+arbitration and extra latency. Use make profile for measured RTL timing.
 """
 
 import argparse
@@ -13,14 +13,15 @@ def ceil_div(n, d):
     return (n + d - 1) // d
 
 
-def interval(k, digits, beat, drain, banks):
+def interval(k, digits, beat, drain, banks, shared=False):
     """Lower bound on a fixed initiation interval in clocks per output tile."""
     issue = k * digits
     load = ceil_div(k, 16) * 6 * beat
     write = 16 * beat
-    # Drain counts clocks between the final issue and write eligibility.
+    # One array drains its last products before starting another tile.
     reserve = issue + drain + write
-    return max(issue, load + write, ceil_div(reserve, banks))
+    traffic = load + write if shared else max(load, write)
+    return max(issue + drain, traffic, ceil_div(reserve, banks))
 
 
 def coverage(k, digits, pairs):
@@ -52,12 +53,13 @@ def main():
 
     print(f"K={k}, 16x16 W4A8, wide output, steady-state lower bounds")
     print("Fixed interval in clocks/tile by C bank count (1024 bytes per bank)")
-    print("issues/K  clocks/beat  drain   1 bank   2 banks   4 banks")
+    print("issues/K  clocks/beat  drain   shared/2   split/1   split/2   split/4")
     for digits in (1, 2):
         for beat in (4, 1):
             for drain in (3, 6, 10):
+                shared = interval(k, digits, beat, drain, 2, shared=True)
                 times = [interval(k, digits, beat, drain, n) for n in (1, 2, 4)]
-                print(f"{digits:8} {beat:12} {drain:6} {times[0]:8} {times[1]:9} {times[2]:9}")
+                print(f"{digits:8} {beat:12} {drain:6} {shared:10} {times[0]:9} {times[1]:9} {times[2]:9}")
 
     print("\nIssue clocks buffered by full FIFO entries (384 bytes each, active pair excluded)")
     print(f"issues/K   1 pair   2 pairs   4 pairs   8 pairs   pairs for {args.gap} clocks")

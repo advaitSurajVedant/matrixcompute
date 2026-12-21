@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="1010" viewBox="0 0 1320 1010" role="img" aria-labelledby="title desc">
+<title id="title">Tile scheduling and slot ownership</title>
+<desc id="desc">One queue entry holds six aligned beats. A pair is consumed once. The dispatcher reserves an output slot before starting a K reduction. A rectangular example shows edge tile padding.</desc>
+<style>text {font-family:Arial,Helvetica,sans-serif} .mono {font-family:Consolas,monospace}</style>
+<defs>
+<marker id="arr0" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="9" refY="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#88bcff"/></marker>
+<marker id="arr1" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="9" refY="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#64e5cf"/></marker>
+<marker id="arr2" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="9" refY="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#ffc079"/></marker>
+<marker id="arr3" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="9" refY="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#ff9db4"/></marker>
+<marker id="arr4" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="9" refY="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#bea7ff"/></marker>
+<marker id="arr5" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="9" refY="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#b8cadd"/></marker>
+<marker id="arr6" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="9" refY="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#f4f8fe"/></marker>
+</defs>
+<rect x="0" y="0" width="1320" height="1010" rx="0" fill="#0e1622" stroke="none" stroke-width="1.5"/>
+<text x="36" y="48" font-size="34" fill="#f4f8fe" font-weight="700" text-anchor="start">Tile scheduling and buffers</text>
+<text x="1284" y="44" font-size="18" fill="#88bcff" font-weight="700" text-anchor="end">02   /   BUFFER OWNERSHIP</text>
+<text x="36" y="82" font-size="20" fill="#b8cadd" font-weight="400" text-anchor="start">matrix_address.sv reserves input slots. The first K pair claims output space through matrix_dispatch.sv.</text>
+<path d="M36 105H1284" fill="none" stroke="#36485e" stroke-width="1.6"/>
+<text x="36" y="150" font-size="23" fill="#f4f8fe" font-weight="700" text-anchor="start" class="mono">rtl/processor/matrix_input_fifo.sv</text>
+<text x="1284" y="149" font-size="19" fill="#64e5cf" font-weight="700" text-anchor="end">8 slots × 384 B  ·  W4A8</text>
+<rect x="36" y="173" width="350" height="110" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
+<rect x="36" y="173" width="4" height="110" rx="0" fill="#88bcff" stroke="none" stroke-width="1.5"/>
+<text x="54" y="204" font-size="22" fill="#88bcff" font-weight="700" text-anchor="start">1   Reserve</text>
+<text x="54" y="234" font-size="19" fill="#f4f8fe" font-weight="400" text-anchor="start">Allocate an empty slot</text>
+<text x="54" y="259" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">Save C address and edge sizes</text>
+<rect x="478" y="173" width="364" height="110" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
+<rect x="478" y="173" width="4" height="110" rx="0" fill="#64e5cf" stroke="none" stroke-width="1.5"/>
+<text x="496" y="204" font-size="22" fill="#64e5cf" font-weight="700" text-anchor="start">2   Fill in request order</text>
+<text x="496" y="234" font-size="19" fill="#f4f8fe" font-weight="400" text-anchor="start">Store each 64 B read beat</text>
+<text x="496" y="259" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">Mark ready on the last B beat</text>
+<rect x="934" y="173" width="350" height="110" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
+<rect x="934" y="173" width="4" height="110" rx="0" fill="#ffc079" stroke="none" stroke-width="1.5"/>
+<text x="952" y="204" font-size="22" fill="#ffc079" font-weight="700" text-anchor="start">3   Dispatch</text>
+<text x="952" y="234" font-size="19" fill="#f4f8fe" font-weight="400" text-anchor="start">matrix_multiply.sv copies A and B</text>
+<text x="952" y="259" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">The FIFO releases the slot</text>
+<path d="M386 228H478" fill="none" stroke="#88bcff" stroke-width="2.6" marker-end="url(#arr0)"/>
+<path d="M842 228H934" fill="none" stroke="#64e5cf" stroke-width="2.6" marker-end="url(#arr1)"/>
+<text x="36" y="332" font-size="20" fill="#f4f8fe" font-weight="700" text-anchor="start">One slot</text>
+<rect x="168" y="302" width="148" height="48" rx="3" fill="#153839" stroke="#64e5cf" stroke-width="1.5"/>
+<text x="242" y="333" font-size="18" fill="#64e5cf" font-weight="700" text-anchor="middle">A beat 0</text>
+<rect x="320" y="302" width="148" height="48" rx="3" fill="#153839" stroke="#64e5cf" stroke-width="1.5"/>
+<text x="394" y="333" font-size="18" fill="#64e5cf" font-weight="700" text-anchor="middle">A beat 1</text>
+<rect x="472" y="302" width="148" height="48" rx="3" fill="#153839" stroke="#64e5cf" stroke-width="1.5"/>
+<text x="546" y="333" font-size="18" fill="#64e5cf" font-weight="700" text-anchor="middle">A beat 2</text>
+<rect x="624" y="302" width="148" height="48" rx="3" fill="#153839" stroke="#64e5cf" stroke-width="1.5"/>
+<text x="698" y="333" font-size="18" fill="#64e5cf" font-weight="700" text-anchor="middle">A beat 3</text>
+<rect x="776" y="302" width="148" height="48" rx="3" fill="#172f4a" stroke="#88bcff" stroke-width="1.5"/>
+<text x="850" y="333" font-size="18" fill="#88bcff" font-weight="700" text-anchor="middle">B beat 0</text>
+<rect x="928" y="302" width="148" height="48" rx="3" fill="#172f4a" stroke="#88bcff" stroke-width="1.5"/>
+<text x="1002" y="333" font-size="18" fill="#88bcff" font-weight="700" text-anchor="middle">B beat 1</text>
+<rect x="1095" y="302" width="189" height="48" rx="3" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
+<text x="1189" y="333" font-size="18" fill="#b8cadd" font-weight="700" text-anchor="middle">82 bits of tags</text>
+<text x="36" y="386" font-size="19" fill="#b8cadd" font-weight="400" text-anchor="start">Only the head can dispatch. With all slots in use, the address generator waits for a pair to leave.</text>
+<path d="M36 416H1284" fill="none" stroke="#36485e" stroke-width="1.6"/>
+<text x="36" y="460" font-size="23" fill="#f4f8fe" font-weight="700" text-anchor="start" class="mono">rtl/processor/matrix_output_fifo.sv</text>
+<text x="1284" y="459" font-size="19" fill="#ffc079" font-weight="700" text-anchor="end">2 slots × 1,024 B  ·  16 rows per slot</text>
+<rect x="36" y="484" width="350" height="110" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
+<rect x="36" y="484" width="4" height="110" rx="0" fill="#ffc079" stroke="none" stroke-width="1.5"/>
+<text x="54" y="515" font-size="22" fill="#ffc079" font-weight="700" text-anchor="start">1   Claim capacity</text>
+<text x="54" y="545" font-size="19" fill="#f4f8fe" font-weight="400" text-anchor="start">First K pair checks for space</text>
+<text x="54" y="570" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">Keep it across all K blocks</text>
+<rect x="478" y="484" width="364" height="110" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
+<rect x="478" y="484" width="4" height="110" rx="0" fill="#ffc079" stroke="none" stroke-width="1.5"/>
+<text x="496" y="515" font-size="22" fill="#ffc079" font-weight="700" text-anchor="start">2   Capture</text>
+<text x="496" y="545" font-size="19" fill="#f4f8fe" font-weight="400" text-anchor="start">On result acceptance, store C</text>
+<text x="496" y="570" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">Mask invalid lanes in one clock</text>
+<rect x="934" y="484" width="350" height="110" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
+<rect x="934" y="484" width="4" height="110" rx="0" fill="#64e5cf" stroke="none" stroke-width="1.5"/>
+<text x="952" y="515" font-size="22" fill="#64e5cf" font-weight="700" text-anchor="start">3   Write and release</text>
+<text x="952" y="545" font-size="19" fill="#f4f8fe" font-weight="400" text-anchor="start">Send 16 wide or 4 packed beats</text>
+<text x="952" y="570" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">Free on final write response</text>
+<path d="M386 539H478" fill="none" stroke="#ffc079" stroke-width="2.6" marker-end="url(#arr2)"/>
+<path d="M842 539H934" fill="none" stroke="#ffc079" stroke-width="2.6" marker-end="url(#arr2)"/>
+<text x="36" y="637" font-size="19" fill="#f4f8fe" font-weight="700" text-anchor="start">During overlap</text>
+<rect x="220" y="608" width="509" height="46" rx="3" fill="#153839" stroke="#64e5cf" stroke-width="1.5"/>
+<text x="474" y="637" font-size="18" fill="#64e5cf" font-weight="700" text-anchor="middle">Slot 0   ·   DMA is writing C[0,0]</text>
+<rect x="742" y="608" width="542" height="46" rx="3" fill="#342b23" stroke="#ffc079" stroke-width="1.5"/>
+<text x="1013" y="637" font-size="18" fill="#ffc079" font-weight="700" text-anchor="middle">Slot 1   ·   reserved while computing C[0,1]</text>
+<text x="36" y="689" font-size="19" fill="#b8cadd" font-weight="400" text-anchor="start">The active INT32 sums use a separate 1 KiB accumulator. Only the finished tile enters the FIFO.</text>
+<path d="M36 715H1284" fill="none" stroke="#36485e" stroke-width="1.6"/>
+<text x="36" y="756" font-size="25" fill="#f4f8fe" font-weight="700" text-anchor="start">How a rectangle maps to 16 × 16 tiles</text>
+<g transform="translate(0,-98)">
+<text x="135" y="889" text-anchor="middle" font-size="20" fill="#eff6ff" font-weight="700">A  ·  17 × 35</text>
+<rect x="60" y="903" width="150" height="100" rx="0" fill="#273446" stroke="#273446" stroke-width="1.5"/>
+<rect x="60" y="903" width="109.375" height="53.125" rx="0" fill="#56bfae" stroke="#56bfae" stroke-width="1.5"/>
+<path d="M60 903h150" fill="none" stroke="#688298" stroke-width="1.4"/>
+<path d="M60 953h150" fill="none" stroke="#688298" stroke-width="1.4"/>
+<path d="M60 1003h150" fill="none" stroke="#688298" stroke-width="1.4"/>
+<path d="M60 903v100" fill="none" stroke="#688298" stroke-width="1.4"/>
+<path d="M110 903v100" fill="none" stroke="#688298" stroke-width="1.4"/>
+<path d="M160 903v100" fill="none" stroke="#688298" stroke-width="1.4"/>
+<path d="M210 903v100" fill="none" stroke="#688298" stroke-width="1.4"/>
+<text x="381" y="889" text-anchor="middle" font-size="20" fill="#eff6ff" font-weight="700">B  ·  35 × 33</text>
+<rect x="306" y="903" width="150" height="150" rx="0" fill="#273446" stroke="#273446" stroke-width="1.5"/>
+<rect x="306" y="903" width="103.125" height="109.375" rx="0" fill="#76a7e9" stroke="#76a7e9" stroke-width="1.5"/>
+<path d="M306 903h150" fill="none" stroke="#688298" stroke-width="1.4"/>
+<path d="M306 953h150" fill="none" stroke="#688298" stroke-width="1.4"/>
+<path d="M306 1003h150" fill="none" stroke="#688298" stroke-width="1.4"/>
+<path d="M306 1053h150" fill="none" stroke="#688298" stroke-width="1.4"/>
+<path d="M306 903v150" fill="none" stroke="#688298" stroke-width="1.4"/>
+<path d="M356 903v150" fill="none" stroke="#688298" stroke-width="1.4"/>
+<path d="M406 903v150" fill="none" stroke="#688298" stroke-width="1.4"/>
+<path d="M456 903v150" fill="none" stroke="#688298" stroke-width="1.4"/>
+<text x="629" y="889" text-anchor="middle" font-size="20" fill="#eff6ff" font-weight="700">C  ·  17 × 33</text>
+<rect x="554" y="903" width="150" height="100" rx="0" fill="#273446" stroke="#273446" stroke-width="1.5"/>
+<rect x="554" y="903" width="103.125" height="53.125" rx="0" fill="#dba464" stroke="#dba464" stroke-width="1.5"/>
+<path d="M554 903h150" fill="none" stroke="#688298" stroke-width="1.4"/>
+<path d="M554 953h150" fill="none" stroke="#688298" stroke-width="1.4"/>
+<path d="M554 1003h150" fill="none" stroke="#688298" stroke-width="1.4"/>
+<path d="M554 903v100" fill="none" stroke="#688298" stroke-width="1.4"/>
+<path d="M604 903v100" fill="none" stroke="#688298" stroke-width="1.4"/>
+<path d="M654 903v100" fill="none" stroke="#688298" stroke-width="1.4"/>
+<path d="M704 903v100" fill="none" stroke="#688298" stroke-width="1.4"/>
+<text x="258" y="962" text-anchor="middle" font-size="35" fill="#eff6ff" font-weight="400">×</text>
+<text x="504" y="962" text-anchor="middle" font-size="35" fill="#eff6ff" font-weight="400">=</text>
+<text x="135" y="1034" text-anchor="middle" font-size="17" fill="#b0c0d5" font-weight="400">2 × 3 tiles</text>
+<text x="381" y="1085" text-anchor="middle" font-size="17" fill="#b0c0d5" font-weight="400">3 × 3 tiles</text>
+<text x="629" y="1034" text-anchor="middle" font-size="17" fill="#b0c0d5" font-weight="400">2 × 3 tiles</text>
+<text x="759" y="907" text-anchor="start" font-size="22" fill="#eff6ff" font-weight="700">Six output tiles, three steps per tile</text>
+<text x="759" y="948" text-anchor="start" font-size="20" fill="#68e3ca" font-weight="700">K = 35 splits into 16 + 16 + 3 valid terms.</text>
+<text x="759" y="983" text-anchor="start" font-size="18" fill="#eff6ff" font-weight="400">Each C tile accumulates three A/B tile pairs.</text>
+<text x="759" y="1016" text-anchor="start" font-size="18" fill="#eff6ff" font-weight="400">Only one row and one column remain in the</text>
+<text x="759" y="1043" text-anchor="start" font-size="18" fill="#eff6ff" font-weight="400">bottom-right C tile. The host drops its padding.</text>
+<rect x="760" y="1062" width="18" height="16" rx="0" fill="#273446" stroke="#688298" stroke-width="1.5"/>
+<text x="788" y="1077" text-anchor="start" font-size="17" fill="#b0c0d5" font-weight="400">Padding</text>
+</g>
+</svg>

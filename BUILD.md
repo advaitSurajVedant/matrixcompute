@@ -2,13 +2,19 @@
 
 ## Choose a build
 
-[Top level](rtl/processor/matrix_processor.sv) uses one rising-edge clock and active-high synchronous reset. The 32-bit AXI4-Lite slave accepts commands. The AXI4 master uses 64-bit byte addresses, 512-bit data, ID zero and single-beat transfers.
+[Top level](rtl/processor/matrix_processor.sv) uses one rising-edge clock and active-high synchronous reset. The 32-bit AXI4-Lite slave accepts commands. The AXI4 master uses 64-bit byte addresses, 512-bit data, ID zero and 1–4 beat INCR bursts. The [DMA engines](docs/diagrams/dma.svg) split at 4 KiB boundaries. Reads and writes can overlap. Responses for each direction must arrive in order.
 
 | Build parameter | Choices | Default |
 | --- | --- | --- |
 | `CORE` | 0 exact log, 1 direct log, 2 standard. Use names with Make. | `exact` |
 | `A_BITS`, `B_BITS` | Independently 4 or 8, signed two's complement | 8, 4 |
 | `ROWS` | 1, 2, 4, 8 or 16 physical rows × 16 columns | 16 |
+| `INPUT_DEPTH` | Reserved or ready A/B pairs | 8 |
+| `OUTPUT_DEPTH` | C tile slots, 1 KiB each | 2 |
+| `MAX_READ_OUTSTANDING` | Ordered reads in flight | 16 |
+| `MAX_WRITE_OUTSTANDING` | Bursts in flight for the head C tile | 4 |
+
+All queue depths and outstanding limits are positive build-time integers. They do not change the host interface. Eight pairs normally generate 16 read bursts. One wide tile normally generates four write bursts.
 
 INT8 gives activations more range. INT4 halves weight storage relative to INT8. The CPU provides quantized integers with zero represented by zero. No scale, zero-point correction, bias or activation is applied by the array.
 
@@ -16,7 +22,7 @@ INT8 gives activations more range. INT4 halves weight storage relative to INT8. 
 
 1. Pack A and B and reserve C in device-visible memory. Keep all three mapped and A/B unchanged until completion. Each base must be 64-byte aligned. C must be readable, writable and disjoint from both inputs.
 2. Check STATUS and FORMAT. While idle, write the addresses, dimensions and FLAGS, then write 1 to CONTROL.
-3. Poll STATUS until DONE or ERROR. On success, synchronize C for CPU access, unpack and crop. A timeout does not cancel DMA. On fault, discard partial output and ensure DMA has stopped before releasing memory.
+3. Poll STATUS until DONE or ERROR. On success, synchronize C for CPU access, unpack and crop. A timeout does not cancel DMA. On fault, discard C. The controller drains active AXI transactions before reporting a DMA error, but a failed job has no guaranteed final readback. Ensure posted writes have cleared before releasing memory. Reset only when idle or together with the bus.
 
 | Byte offset | Register | Meaning |
 | --- | --- | --- |
@@ -64,7 +70,7 @@ assert golden.matmul([[35, -35, -35]], [[6], [3], [3]]) == [[0]]
 assert golden.matmul([[35, -35, -35]], [[6], [3], [3]], core="direct") == [[1]]
 ```
 
-[Replay](tb/tb_matrix_replay.sv) drives the processor ports with [host-packed jobs](bench/replay.py), then checks every 64-byte output beat including padding. It makes no assumptions about the number of pipeline stages. Its memory model accepts single-beat transactions and reserves 16 KiB per matrix above 4 GiB.
+[Replay](tb/tb_matrix_replay.sv) drives the processor ports with [host-packed jobs](bench/replay.py), then checks every 64-byte output beat including padding. It makes no assumptions about the number of pipeline stages. The model places each 16 KiB region above 4 GiB, starting 64 bytes before a page boundary to exercise burst splits. The [processor bench](tb/processor_memory.svh) separately checks stalls, transaction limits, fence ordering and recovery after injected errors.
 
 ## Verification and synthesis
 
@@ -75,7 +81,9 @@ make compile CORE=direct A_BITS=8 B_BITS=4 ROWS=16
 make golden CORE=direct           # one core
 make -j3 golden-all               # three independent simulations
 make test CORE=exact A_BITS=4 B_BITS=4 ROWS=4
-for core in exact direct standard; do make profile CORE="$core"; done
+make profile CORE=direct TRACE=1
+make profile CORE=direct READ_DELAY=64 WRITE_DELAY=96
+make profile CORE=direct READ_DELAY=64 WRITE_DELAY=96 INPUT_DEPTH=1 OUTPUT_DEPTH=1 MAX_READ_OUTSTANDING=1 MAX_WRITE_OUTSTANDING=1
 python3 bench/compare.py --sim-only --m 17 --k 35 --n 33
 python3 bench/compare.py --liberty /path/to/cells.lib
 make uvm CORE=exact               # Xcelium
@@ -84,7 +92,11 @@ make fpga TOP=matrix_array ROWS=1
 vivado -mode batch -source fpga/compare.tcl -tclargs exact 16 4.0
 ```
 
-`make profile` reports BUSY clocks, issue clocks (including padded lanes), first issue, first C capture and transfer counts including the fence. It uses W4A8.
+`make profile` uses W4A8. `READ_DELAY` and `WRITE_DELAY` add clocks beyond the minimum one-cycle response after AR or after both AW and the last W. Each burst waits independently. These synthetic delays are adjustable and do not model a specific PCIe link.
+
+- `busy` includes the final readback. `reads` and `writes` count 64-byte beats. `peak_ar` and `peak_aw` count outstanding bursts.
+- `issue` counts array issue clocks, including padded lanes. `input_wait` counts missed pair handoffs within a tile. `output_wait` counts ready first pairs blocked by a full result FIFO. `write_issue_overlap` counts W handshakes during issue.
+- `TRACE=1` prints [cycle-by-cycle handshakes](docs/diagrams/command.svg). `pair` and `capture` mark core input and output acceptance. `release` marks the last successful write response for a tile.
 
 The CSV in `build/bench/` reports tile-interface clocks and relative Frobenius error against integer math. Generic cells and combinational levels are estimates. Use the same Liberty library for ASIC cell area, or compare routed Vivado utilization and timing in `build/vivado/`. To change the time limits, set `SIM_TIMEOUT` or `SYNTH_TIMEOUT` in seconds.
 
@@ -104,4 +116,4 @@ Create and load the AFI using the [AWS build flow](https://github.com/aws/aws-fp
 sudo python3 -m fpga.aws.demo --slot 0
 ```
 
-The demo writes addresses and dimensions through OCL BAR0. PCIM reads A and B and writes C in one pinned 4 KiB host page. Expect `[[10, -28], [19, -64]]`. Keep the process and mapping alive through completion. Larger jobs require appropriate DMA mappings.
+The demo writes addresses and dimensions through OCL BAR0. PCIM reads A and B and writes C in one pinned 4 KiB host page. Expect `[[10, -28], [19, -64]]`. Keep the process and mapping alive through completion. Larger jobs require appropriate DMA mappings. The demo assumes normal completion. Its reset wiring does not drain active requests on a function-level reset.

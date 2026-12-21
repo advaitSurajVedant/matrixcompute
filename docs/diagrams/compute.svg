@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="1004" viewBox="0 0 1320 1004" role="img" aria-labelledby="title desc">
+<title id="title">One tile through the compute core</title>
+<desc id="desc">The issuer selects one A column and one B row. All lanes broadcast at once. Exact log, direct log and standard are alternative cores. Tags target the accumulator and signal the final contribution. Wide output bypasses conversion.</desc>
+<style>text {font-family:Arial,Helvetica,sans-serif} .mono {font-family:Consolas,monospace}</style>
+<defs>
+<marker id="arr0" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="9" refY="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#88bcff"/></marker>
+<marker id="arr1" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="9" refY="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#64e5cf"/></marker>
+<marker id="arr2" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="9" refY="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#ffc079"/></marker>
+<marker id="arr3" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="9" refY="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#ff9db4"/></marker>
+<marker id="arr4" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="9" refY="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#bea7ff"/></marker>
+<marker id="arr5" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="9" refY="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#b8cadd"/></marker>
+<marker id="arr6" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="9" refY="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#f4f8fe"/></marker>
+</defs>
+<rect x="0" y="0" width="1320" height="1004" rx="0" fill="#0e1622" stroke="none" stroke-width="1.5"/>
+<text x="36" y="48" font-size="34" fill="#f4f8fe" font-weight="700" text-anchor="start">rtl/processor/matrix_multiply.sv</text>
+<text x="1284" y="44" font-size="18" fill="#88bcff" font-weight="700" text-anchor="end">02   /   EXECUTION</text>
+<text x="36" y="82" font-size="20" fill="#b8cadd" font-weight="400" text-anchor="start">The wrapper connects four modules in rtl/compute/. Shown for INT8 A, INT4 B and 16 physical rows.</text>
+<path d="M36 105H1284" fill="none" stroke="#36485e" stroke-width="1.6"/>
+<rect x="36" y="132" width="350" height="128" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
+<rect x="36" y="132" width="4" height="128" rx="0" fill="#64e5cf" stroke="none" stroke-width="1.5"/>
+<text x="54" y="163" font-size="22" fill="#64e5cf" font-weight="700" text-anchor="start">tile_issue.sv</text>
+<text x="54" y="193" font-size="19" fill="#f4f8fe" font-weight="400" text-anchor="start">Latch A and B, freeing the slot</text>
+<text x="54" y="218" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">Select A[:,k] and B[k,:]</text>
+<text x="54" y="243" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">Hold 384 B of active operands</text>
+<rect x="480" y="132" width="360" height="128" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
+<rect x="480" y="132" width="4" height="128" rx="0" fill="#ffc079" stroke="none" stroke-width="1.5"/>
+<text x="498" y="163" font-size="22" fill="#ffc079" font-weight="700" text-anchor="start">matrix_array.sv</text>
+<text x="498" y="193" font-size="19" fill="#f4f8fe" font-weight="400" text-anchor="start">Broadcast 16 values from each</text>
+<text x="498" y="218" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">32 encoders in either log build</text>
+<text x="498" y="243" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">All 256 lanes start together</text>
+<rect x="934" y="132" width="350" height="128" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
+<rect x="934" y="132" width="4" height="128" rx="0" fill="#88bcff" stroke="none" stroke-width="1.5"/>
+<text x="952" y="163" font-size="22" fill="#88bcff" font-weight="700" text-anchor="start">Tags in matrix_array.sv</text>
+<text x="952" y="193" font-size="19" fill="#f4f8fe" font-weight="400" text-anchor="start">First term, last term, row group</text>
+<text x="952" y="218" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">Delay with the selected core</text>
+<text x="952" y="243" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">Only valid terms update sums</text>
+<path d="M386 194H480" fill="none" stroke="#64e5cf" stroke-width="2.6" marker-end="url(#arr1)"/>
+<path d="M840 194H934" fill="none" stroke="#88bcff" stroke-width="2.6" marker-end="url(#arr0)" stroke-dasharray="6 5"/>
+<path d="M660 260V285H55V545" fill="none" stroke="#ffc079" stroke-width="2.5"/>
+<text x="83" y="326" font-size="21" fill="#f4f8fe" font-weight="700" text-anchor="start">Inside matrix_array.sv   /   select one core at build time</text>
+<text x="1284" y="326" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="end">Each numbered box is one stage.</text>
+<path d="M55 390H84" fill="none" stroke="#ffc079" stroke-width="2.6" marker-end="url(#arr2)"/>
+<rect x="84" y="351" width="1200" height="78" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
+<rect x="84" y="351" width="4" height="78" rx="0" fill="#ffc079" stroke="none" stroke-width="1.5"/>
+<text x="102" y="386" font-size="21" fill="#ffc079" font-weight="700" text-anchor="start">log_exact.sv</text>
+<text x="102" y="412" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">2 issues per K</text>
+<rect x="375" y="365" width="272.3333333333333" height="50" rx="4" fill="#101b2a" stroke="#ffc079" stroke-width="1.5"/>
+<text x="511.16666666666663" y="396" font-size="17" fill="#ffc079" font-weight="700" text-anchor="middle">1   Encode digit</text>
+<rect x="673.3333333333333" y="365" width="272.3333333333333" height="50" rx="4" fill="#101b2a" stroke="#ffc079" stroke-width="1.5"/>
+<text x="809.4999999999999" y="396" font-size="17" fill="#ffc079" font-weight="700" text-anchor="middle">2   Add log codes</text>
+<path d="M647.3333333333333 390H673.3333333333333" fill="none" stroke="#ffc079" stroke-width="2.6" marker-end="url(#arr2)"/>
+<rect x="971.6666666666666" y="365" width="272.3333333333333" height="50" rx="4" fill="#101b2a" stroke="#ffc079" stroke-width="1.5"/>
+<text x="1107.8333333333333" y="396" font-size="17" fill="#ffc079" font-weight="700" text-anchor="middle">3   Decode and shift</text>
+<path d="M945.6666666666666 390H971.6666666666666" fill="none" stroke="#ffc079" stroke-width="2.6" marker-end="url(#arr2)"/>
+<path d="M55 486H84" fill="none" stroke="#ffc079" stroke-width="2.6" marker-end="url(#arr2)"/>
+<rect x="84" y="447" width="1200" height="78" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
+<rect x="84" y="447" width="4" height="78" rx="0" fill="#64e5cf" stroke="none" stroke-width="1.5"/>
+<text x="102" y="482" font-size="21" fill="#64e5cf" font-weight="700" text-anchor="start">log_direct.sv</text>
+<text x="102" y="508" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">1 issue per K</text>
+<rect x="375" y="461" width="197.75" height="50" rx="4" fill="#101b2a" stroke="#64e5cf" stroke-width="1.5"/>
+<text x="473.875" y="492" font-size="17" fill="#64e5cf" font-weight="700" text-anchor="middle">1   Encode value</text>
+<rect x="598.75" y="461" width="197.75" height="50" rx="4" fill="#101b2a" stroke="#64e5cf" stroke-width="1.5"/>
+<text x="697.625" y="492" font-size="17" fill="#64e5cf" font-weight="700" text-anchor="middle">2   Add log codes</text>
+<path d="M572.75 486H598.75" fill="none" stroke="#64e5cf" stroke-width="2.6" marker-end="url(#arr1)"/>
+<rect x="822.5" y="461" width="197.75" height="50" rx="4" fill="#101b2a" stroke="#64e5cf" stroke-width="1.5"/>
+<text x="921.375" y="492" font-size="17" fill="#64e5cf" font-weight="700" text-anchor="middle">3   Fraction LUT</text>
+<path d="M796.5 486H822.5" fill="none" stroke="#64e5cf" stroke-width="2.6" marker-end="url(#arr1)"/>
+<rect x="1046.25" y="461" width="197.75" height="50" rx="4" fill="#101b2a" stroke="#64e5cf" stroke-width="1.5"/>
+<text x="1145.125" y="492" font-size="17" fill="#64e5cf" font-weight="700" text-anchor="middle">4   Shift and round</text>
+<path d="M1020.25 486H1046.25" fill="none" stroke="#64e5cf" stroke-width="2.6" marker-end="url(#arr1)"/>
+<path d="M55 582H84" fill="none" stroke="#ffc079" stroke-width="2.6" marker-end="url(#arr2)"/>
+<rect x="84" y="543" width="1200" height="78" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
+<rect x="84" y="543" width="4" height="78" rx="0" fill="#88bcff" stroke="none" stroke-width="1.5"/>
+<text x="102" y="578" font-size="21" fill="#88bcff" font-weight="700" text-anchor="start">Standard (inline)</text>
+<text x="102" y="604" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">1 issue per K</text>
+<rect x="375" y="557" width="869" height="50" rx="4" fill="#101b2a" stroke="#88bcff" stroke-width="1.5"/>
+<text x="809.5" y="588" font-size="17" fill="#88bcff" font-weight="700" text-anchor="middle">1   Signed integer multiply</text>
+<path d="M55 545V582" fill="none" stroke="#ffc079" stroke-width="2.5"/>
+<path d="M55 582V768" fill="none" stroke="#ffc079" stroke-width="2.6" marker-end="url(#arr2)"/>
+<text x="84" y="659" font-size="19" fill="#b8cadd" font-weight="400" text-anchor="start">Both log paths encode magnitudes in log_encode.sv using log_tables.sv. Sign and zero travel with the product.</text>
+<path d="M36 684H1284" fill="none" stroke="#36485e" stroke-width="1.6"/>
+<text x="84" y="729" font-size="23" fill="#f4f8fe" font-weight="700" text-anchor="start">Retire the selected core’s terms</text>
+<text x="660" y="729" font-size="21" fill="#ffc079" font-weight="700" text-anchor="middle" class="mono">tile_result.sv</text>
+<rect x="36" y="768" width="350" height="135" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
+<rect x="36" y="768" width="4" height="135" rx="0" fill="#ffc079" stroke="none" stroke-width="1.5"/>
+<text x="54" y="799" font-size="22" fill="#ffc079" font-weight="700" text-anchor="start">accumulator.sv</text>
+<text x="54" y="829" font-size="19" fill="#f4f8fe" font-weight="400" text-anchor="start">First term starts a fresh sum</text>
+<text x="54" y="854" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">Later terms add to it locally</text>
+<text x="54" y="879" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">All K blocks share the sums</text>
+<text x="1109" y="729" font-size="19" fill="#64e5cf" font-weight="700" text-anchor="middle">Back in rtl/processor/</text>
+<rect x="934" y="768" width="350" height="135" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
+<rect x="934" y="768" width="4" height="135" rx="0" fill="#64e5cf" stroke="none" stroke-width="1.5"/>
+<text x="952" y="799" font-size="22" fill="#64e5cf" font-weight="700" text-anchor="start">matrix_output_fifo.sv</text>
+<text x="952" y="829" font-size="19" fill="#f4f8fe" font-weight="400" text-anchor="start">Capture accepted result</text>
+<text x="952" y="854" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">Mask invalid rows and columns</text>
+<text x="952" y="879" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">The core can start the next tile</text>
+<path d="M386 834H432V788H480" fill="none" stroke="#ffc079" stroke-width="2.6" marker-end="url(#arr2)"/>
+<path d="M432 834V884H480" fill="none" stroke="#ffc079" stroke-width="2.6" marker-end="url(#arr2)"/>
+<rect x="480" y="753" width="360" height="70" rx="4" fill="#192537" stroke="#88bcff" stroke-width="1.5"/>
+<text x="660" y="782" font-size="20" fill="#88bcff" font-weight="700" text-anchor="middle">INT32   ·   bypass</text>
+<text x="660" y="807" font-size="18" fill="#f4f8fe" font-weight="400" text-anchor="middle">Expose all 16 completed rows</text>
+<rect x="480" y="849" width="360" height="70" rx="4" fill="#192537" stroke="#ffc079" stroke-width="1.5"/>
+<text x="660" y="878" font-size="20" fill="#ffc079" font-weight="700" text-anchor="middle">INT8   ·   16 clocks</text>
+<text x="660" y="903" font-size="18" fill="#f4f8fe" font-weight="400" text-anchor="middle">One row per clock via requantize.sv</text>
+<path d="M840 788H888V834H934" fill="none" stroke="#64e5cf" stroke-width="2.6" marker-end="url(#arr1)"/>
+<path d="M840 884H888V834" fill="none" stroke="#64e5cf" stroke-width="2.6"/>
+<text x="36" y="966" font-size="19" fill="#b8cadd" font-weight="400" text-anchor="start">With fewer physical rows, the issuer processes 16 / ROWS groups. The same 256 sums remain on chip.</text>
+</svg>

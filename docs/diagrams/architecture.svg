@@ -1,138 +1,143 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="1110" viewBox="0 0 1320 1110" role="img" aria-labelledby="t d">
-<title id="t">MatrixCompute processor and rectangular tiling</title>
-<desc id="d">AXI4-Lite submits commands. AXI4 fetches input tiles, a broadcast array updates output-stationary accumulators, then AXI4 writes C. Buffer sizes shown for INT8 A and INT4 B. A 17 by 35 times 35 by 33 example shows padded tiles.</desc>
-<style>text {font-family:Arial,Helvetica,sans-serif} .m {font-family:Consolas,monospace}</style>
-<defs><marker id="a8cbfff" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10Z" fill="#8cbfff"/></marker></defs>
-<defs><marker id="a68e3ca" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10Z" fill="#68e3ca"/></marker></defs>
-<defs><marker id="affbf78" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10Z" fill="#ffbf78"/></marker></defs>
-<rect x="0" y="0" width="1320" height="1110" rx="0" fill="#101621" stroke="#101621" stroke-width="1.5"/>
-<text x="36" y="48" text-anchor="start" font-size="33" fill="#eff6ff" font-weight="700">MatrixCompute</text>
-<text x="1284" y="45" text-anchor="end" font-size="17" fill="#b0c0d5" font-weight="700">W4A8     /     16 × 16     /     256 LANES</text>
-<rect x="36" y="75" width="342" height="90" rx="5" fill="#192434" stroke="#33465d" stroke-width="1.5"/>
-<text x="207" y="105" text-anchor="middle" font-size="22" fill="#8cbfff" font-weight="700" class="m">Host CPU</text>
-<text x="207" y="132" text-anchor="middle" font-size="18" fill="#eff6ff" font-weight="400">Pack A and B · submit · poll</text>
-<text x="207" y="156" text-anchor="middle" font-size="17" fill="#b0c0d5" font-weight="400">Read C after completion</text>
-<rect x="784" y="75" width="500" height="90" rx="5" fill="#192434" stroke="#33465d" stroke-width="1.5"/>
-<text x="1034" y="105" text-anchor="middle" font-size="22" fill="#68e3ca" font-weight="700" class="m">DMA-visible host memory</text>
-<text x="1034" y="132" text-anchor="middle" font-size="18" fill="#eff6ff" font-weight="400">A [M × K]      B [K × N]      C [M × N]</text>
-<text x="1034" y="156" text-anchor="middle" font-size="17" fill="#b0c0d5" font-weight="400">64-byte aligned tile buffers</text>
-<path d="M378 120 H784" fill="none" stroke="#68e3ca" stroke-width="2.5" marker-end="url(#a68e3ca)"/>
-<path d="M784 140 H378" fill="none" stroke="#68e3ca" stroke-width="2.5" marker-end="url(#a68e3ca)"/>
-<text x="581" y="109" text-anchor="middle" font-size="18" fill="#68e3ca" font-weight="400">Prepare inputs / retrieve C</text>
-<path d="M78 165V251" fill="none" stroke="#8cbfff" stroke-width="2.5" marker-end="url(#a8cbfff)"/>
-<path d="M334 251V165" fill="none" stroke="#8cbfff" stroke-width="2.5" marker-end="url(#a8cbfff)"/>
-<text x="205" y="202" text-anchor="middle" font-size="20" fill="#8cbfff" font-weight="700">OCL  ·  AXI4-Lite</text>
-<text x="205" y="226" text-anchor="middle" font-size="17" fill="#b0c0d5" font-weight="400">32-bit registers</text>
-<path d="M963 165 V251" fill="none" stroke="#68e3ca" stroke-width="2.5" marker-end="url(#a68e3ca)"/>
-<path d="M1244 251 V165" fill="none" stroke="#68e3ca" stroke-width="2.5" marker-end="url(#a68e3ca)"/>
-<text x="1103" y="202" text-anchor="middle" font-size="20" fill="#68e3ca" font-weight="700">PCIM  ·  AXI4</text>
-<text x="1103" y="226" text-anchor="middle" font-size="17" fill="#b0c0d5" font-weight="400">512-bit transfers</text>
-<text x="650" y="210" text-anchor="middle" font-size="18" fill="#b0c0d5" font-weight="400">AWS F2 shell boundary</text>
-<path d="M385 218H910" fill="none" stroke="#43546a" stroke-width="1.5"/>
-<rect x="36" y="252" width="342" height="97" rx="5" fill="#192434" stroke="#33465d" stroke-width="1.5"/>
-<text x="207" y="282" text-anchor="middle" font-size="22" fill="#8cbfff" font-weight="700" class="m">matrix_regs</text>
-<text x="207" y="309" text-anchor="middle" font-size="18" fill="#eff6ff" font-weight="400">Freeze M, N, K and addresses</text>
-<text x="207" y="333" text-anchor="middle" font-size="17" fill="#b0c0d5" font-weight="400">START  /  BUSY  /  DONE</text>
-<rect x="484" y="252" width="334" height="97" rx="5" fill="#192434" stroke="#33465d" stroke-width="1.5"/>
-<text x="651" y="282" text-anchor="middle" font-size="22" fill="#8cbfff" font-weight="700" class="m">matrix_scheduler</text>
-<text x="651" y="309" text-anchor="middle" font-size="18" fill="#eff6ff" font-weight="400">Visit C[i,j], then each K block</text>
-<text x="651" y="333" text-anchor="middle" font-size="17" fill="#b0c0d5" font-weight="400">matrix_descriptor checks the job</text>
-<rect x="924" y="252" width="360" height="97" rx="5" fill="#192434" stroke="#33465d" stroke-width="1.5"/>
-<text x="1104" y="282" text-anchor="middle" font-size="22" fill="#68e3ca" font-weight="700" class="m">matrix_axi</text>
-<text x="1104" y="309" text-anchor="middle" font-size="18" fill="#eff6ff" font-weight="400">Read A and B · write C · fence</text>
-<text x="1104" y="333" text-anchor="middle" font-size="17" fill="#b0c0d5" font-weight="400">One 64 B transaction at a time</text>
-<path d="M378 286H484" fill="none" stroke="#8cbfff" stroke-width="2.5" marker-end="url(#a8cbfff)"/>
-<path d="M484 326H378" fill="none" stroke="#8cbfff" stroke-width="2.5" marker-end="url(#a8cbfff)"/>
-<text x="431" y="279" text-anchor="middle" font-size="16" fill="#8cbfff" font-weight="400">job</text>
-<text x="431" y="318" text-anchor="middle" font-size="16" fill="#8cbfff" font-weight="400">status</text>
-<path d="M818 286H924" fill="none" stroke="#8cbfff" stroke-width="2.5" marker-end="url(#a8cbfff)"/>
-<path d="M924 326H818" fill="none" stroke="#8cbfff" stroke-width="2.5" marker-end="url(#a8cbfff)"/>
-<text x="871" y="279" text-anchor="middle" font-size="16" fill="#8cbfff" font-weight="400">request</text>
-<text x="871" y="318" text-anchor="middle" font-size="16" fill="#8cbfff" font-weight="400">reply</text>
-<rect x="36" y="412" width="810" height="348" rx="5" fill="#181f2b" stroke="#9c754b" stroke-width="1.5"/>
-<text x="56" y="447" text-anchor="start" font-size="23" fill="#ffbf78" font-weight="700" class="m">matrix_multiply</text>
-<text x="825" y="445" text-anchor="end" font-size="18" fill="#b0c0d5" font-weight="400">One 16 × 16 output tile</text>
-<path d="M653 349V412" fill="none" stroke="#8cbfff" stroke-width="2.5" marker-end="url(#a8cbfff)"/>
-<text x="640" y="387" text-anchor="end" font-size="17" fill="#8cbfff" font-weight="400">Reset · result ready</text>
-<rect x="924" y="412" width="360" height="97" rx="5" fill="#192434" stroke="#33465d" stroke-width="1.5"/>
-<text x="1104" y="442" text-anchor="middle" font-size="22" fill="#68e3ca" font-weight="700" class="m">matrix_inputs</text>
-<text x="1104" y="469" text-anchor="middle" font-size="18" fill="#eff6ff" font-weight="400">FIFO · 2 × (256 B A + 128 B B)</text>
-<text x="1104" y="493" text-anchor="middle" font-size="17" fill="#b0c0d5" font-weight="400">first_k  /  last_k  /  valid_k</text>
-<path d="M1040 349V412" fill="none" stroke="#68e3ca" stroke-width="2.5" marker-end="url(#a68e3ca)"/>
-<text x="1028" y="388" text-anchor="end" font-size="17" fill="#68e3ca" font-weight="400">A and B</text>
-<rect x="551" y="470" width="274" height="94" rx="5" fill="#192434" stroke="#33465d" stroke-width="1.5"/>
-<text x="688" y="500" text-anchor="middle" font-size="22" fill="#ffbf78" font-weight="700" class="m">tile_issue</text>
-<text x="688" y="527" text-anchor="middle" font-size="18" fill="#eff6ff" font-weight="400">Hold one 384 B pair</text>
-<text x="688" y="551" text-anchor="middle" font-size="17" fill="#b0c0d5" font-weight="400">Select A column and B row</text>
-<path d="M924 466H878V515H825" fill="none" stroke="#68e3ca" stroke-width="2.5" marker-end="url(#a68e3ca)"/>
-<rect x="56" y="470" width="437" height="94" rx="5" fill="#192434" stroke="#33465d" stroke-width="1.5"/>
-<text x="274.5" y="500" text-anchor="middle" font-size="22" fill="#ffbf78" font-weight="700" class="m">matrix_array</text>
-<text x="274.5" y="527" text-anchor="middle" font-size="18" fill="#eff6ff" font-weight="400">Broadcast A across rows and B down columns</text>
-<text x="274.5" y="551" text-anchor="middle" font-size="17" fill="#b0c0d5" font-weight="400">32 shared encoders in either log build</text>
-<path d="M551 517H493" fill="none" stroke="#ffbf78" stroke-width="2.5" marker-end="url(#affbf78)"/>
-<text x="67" y="601" text-anchor="start" font-size="17" fill="#ffbf78" font-weight="400">Exact log  ·  2 issues per K      /      Direct log or signed multiply  ·  1 issue per K</text>
-<rect x="56" y="633" width="334" height="99" rx="5" fill="#192434" stroke="#33465d" stroke-width="1.5"/>
-<text x="223" y="663" text-anchor="middle" font-size="22" fill="#ffbf78" font-weight="700" class="m">accumulator</text>
-<text x="223" y="690" text-anchor="middle" font-size="18" fill="#eff6ff" font-weight="400">Keep C stationary across K</text>
-<text x="223" y="714" text-anchor="middle" font-size="17" fill="#b0c0d5" font-weight="400">256 × INT32  ·  1,024 B</text>
-<path d="M82 564 V572H46V681H56" fill="none" stroke="#ffbf78" stroke-width="2.5" marker-end="url(#affbf78)"/>
-<rect x="473" y="633" width="352" height="99" rx="5" fill="#192434" stroke="#33465d" stroke-width="1.5"/>
-<text x="649" y="663" text-anchor="middle" font-size="22" fill="#ffbf78" font-weight="700" class="m">tile_result</text>
-<text x="649" y="690" text-anchor="middle" font-size="18" fill="#eff6ff" font-weight="400">INT32 bypass or INT8 conversion</text>
-<text x="649" y="714" text-anchor="middle" font-size="17" fill="#b0c0d5" font-weight="400">Pack 256 B in 16 clocks</text>
-<path d="M390 680H473" fill="none" stroke="#ffbf78" stroke-width="2.5" marker-end="url(#affbf78)"/>
-<rect x="924" y="633" width="360" height="99" rx="5" fill="#192434" stroke="#33465d" stroke-width="1.5"/>
-<text x="1104" y="663" text-anchor="middle" font-size="22" fill="#68e3ca" font-weight="700" class="m">matrix_output</text>
-<text x="1104" y="690" text-anchor="middle" font-size="18" fill="#eff6ff" font-weight="400">Mask edges and capture 1,024 B</text>
-<text x="1104" y="714" text-anchor="middle" font-size="17" fill="#b0c0d5" font-weight="400">16 wide beats or 4 packed beats</text>
-<path d="M825 680H924" fill="none" stroke="#68e3ca" stroke-width="2.5" marker-end="url(#a68e3ca)"/>
-<path d="M1284 681H1301V302H1284" fill="none" stroke="#68e3ca" stroke-width="2.5" marker-end="url(#a68e3ca)"/>
-<text x="1110" y="573" text-anchor="middle" font-size="18" fill="#68e3ca" font-weight="400">Write each C tile after its final K term</text>
-<text x="1110" y="598" text-anchor="middle" font-size="17" fill="#b0c0d5" font-weight="400">One fence read after the last C tile</text>
-<path d="M36 792H1284" fill="none" stroke="#43546a" stroke-width="1.5"/>
-<text x="36" y="835" text-anchor="start" font-size="27" fill="#eff6ff" font-weight="700">Rectangular job</text>
-<text x="1284" y="834" text-anchor="end" font-size="18" fill="#b0c0d5" font-weight="400">Each outlined square holds 16 × 16 elements</text>
-<text x="135" y="889" text-anchor="middle" font-size="20" fill="#eff6ff" font-weight="700">A  ·  17 × 35</text>
-<rect x="60" y="903" width="150" height="100" rx="0" fill="#273446" stroke="#273446" stroke-width="1.5"/>
-<rect x="60" y="903" width="109.375" height="53.125" rx="0" fill="#56bfae" stroke="#56bfae" stroke-width="1.5"/>
-<path d="M60 903h150" fill="none" stroke="#688298" stroke-width="1.4"/>
-<path d="M60 953h150" fill="none" stroke="#688298" stroke-width="1.4"/>
-<path d="M60 1003h150" fill="none" stroke="#688298" stroke-width="1.4"/>
-<path d="M60 903v100" fill="none" stroke="#688298" stroke-width="1.4"/>
-<path d="M110 903v100" fill="none" stroke="#688298" stroke-width="1.4"/>
-<path d="M160 903v100" fill="none" stroke="#688298" stroke-width="1.4"/>
-<path d="M210 903v100" fill="none" stroke="#688298" stroke-width="1.4"/>
-<text x="381" y="889" text-anchor="middle" font-size="20" fill="#eff6ff" font-weight="700">B  ·  35 × 33</text>
-<rect x="306" y="903" width="150" height="150" rx="0" fill="#273446" stroke="#273446" stroke-width="1.5"/>
-<rect x="306" y="903" width="103.125" height="109.375" rx="0" fill="#76a7e9" stroke="#76a7e9" stroke-width="1.5"/>
-<path d="M306 903h150" fill="none" stroke="#688298" stroke-width="1.4"/>
-<path d="M306 953h150" fill="none" stroke="#688298" stroke-width="1.4"/>
-<path d="M306 1003h150" fill="none" stroke="#688298" stroke-width="1.4"/>
-<path d="M306 1053h150" fill="none" stroke="#688298" stroke-width="1.4"/>
-<path d="M306 903v150" fill="none" stroke="#688298" stroke-width="1.4"/>
-<path d="M356 903v150" fill="none" stroke="#688298" stroke-width="1.4"/>
-<path d="M406 903v150" fill="none" stroke="#688298" stroke-width="1.4"/>
-<path d="M456 903v150" fill="none" stroke="#688298" stroke-width="1.4"/>
-<text x="629" y="889" text-anchor="middle" font-size="20" fill="#eff6ff" font-weight="700">C  ·  17 × 33</text>
-<rect x="554" y="903" width="150" height="100" rx="0" fill="#273446" stroke="#273446" stroke-width="1.5"/>
-<rect x="554" y="903" width="103.125" height="53.125" rx="0" fill="#dba464" stroke="#dba464" stroke-width="1.5"/>
-<path d="M554 903h150" fill="none" stroke="#688298" stroke-width="1.4"/>
-<path d="M554 953h150" fill="none" stroke="#688298" stroke-width="1.4"/>
-<path d="M554 1003h150" fill="none" stroke="#688298" stroke-width="1.4"/>
-<path d="M554 903v100" fill="none" stroke="#688298" stroke-width="1.4"/>
-<path d="M604 903v100" fill="none" stroke="#688298" stroke-width="1.4"/>
-<path d="M654 903v100" fill="none" stroke="#688298" stroke-width="1.4"/>
-<path d="M704 903v100" fill="none" stroke="#688298" stroke-width="1.4"/>
-<text x="258" y="962" text-anchor="middle" font-size="35" fill="#eff6ff" font-weight="400">×</text>
-<text x="504" y="962" text-anchor="middle" font-size="35" fill="#eff6ff" font-weight="400">=</text>
-<text x="135" y="1034" text-anchor="middle" font-size="17" fill="#b0c0d5" font-weight="400">2 × 3 tiles</text>
-<text x="381" y="1085" text-anchor="middle" font-size="17" fill="#b0c0d5" font-weight="400">3 × 3 tiles</text>
-<text x="629" y="1034" text-anchor="middle" font-size="17" fill="#b0c0d5" font-weight="400">2 × 3 tiles</text>
-<text x="759" y="907" text-anchor="start" font-size="22" fill="#eff6ff" font-weight="700">Six output tiles, three steps per tile</text>
-<text x="759" y="948" text-anchor="start" font-size="20" fill="#68e3ca" font-weight="700">K = 35 splits into 16 + 16 + 3 valid terms.</text>
-<text x="759" y="983" text-anchor="start" font-size="18" fill="#eff6ff" font-weight="400">Each C tile accumulates three A/B tile pairs.</text>
-<text x="759" y="1016" text-anchor="start" font-size="18" fill="#eff6ff" font-weight="400">Only one row and one column remain in the</text>
-<text x="759" y="1043" text-anchor="start" font-size="18" fill="#eff6ff" font-weight="400">bottom-right C tile. The host drops its padding.</text>
-<rect x="760" y="1062" width="18" height="16" rx="0" fill="#273446" stroke="#688298" stroke-width="1.5"/>
-<text x="788" y="1077" text-anchor="start" font-size="17" fill="#b0c0d5" font-weight="400">Padding</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="1104" viewBox="0 0 1320 1104" role="img" aria-labelledby="title desc">
+<title id="title">MatrixCompute module hierarchy and data flow</title>
+<desc id="desc">The host CPU and memory sit outside rtl/processor/matrix_processor.sv. Its eleven child modules run one job. Operands enter through matrix_read_dma, feed matrix_multiply and return to host memory through matrix_write_dma. The multiply wrapper instantiates four modules in rtl/compute.</desc>
+<style>text {font-family:Arial,Helvetica,sans-serif} .mono {font-family:Consolas,monospace}</style>
+<defs>
+<marker id="arr0" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="9" refY="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#88bcff"/></marker>
+<marker id="arr1" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="9" refY="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#64e5cf"/></marker>
+<marker id="arr2" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="9" refY="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#ffc079"/></marker>
+<marker id="arr3" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="9" refY="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#ff9db4"/></marker>
+<marker id="arr4" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="9" refY="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#bea7ff"/></marker>
+<marker id="arr5" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="9" refY="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#b8cadd"/></marker>
+<marker id="arr6" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="9" refY="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#f4f8fe"/></marker>
+</defs>
+<rect x="0" y="0" width="1320" height="1104" rx="0" fill="#0e1622" stroke="none" stroke-width="1.5"/>
+<text x="32" y="49" font-size="34" fill="#f4f8fe" font-weight="700" text-anchor="start">MatrixCompute</text>
+<text x="1288" y="45" font-size="18" fill="#88bcff" font-weight="700" text-anchor="end">01   /   PROCESSOR HIERARCHY</text>
+<text x="32" y="82" font-size="20" fill="#b8cadd" font-weight="400" text-anchor="start">A[M,K] × B[K,N] → C[M,N]     ·     Signed INT8 A, INT4 B     ·     16 × 16 physical array</text>
+<rect x="36" y="112" width="358" height="92" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
+<rect x="36" y="112" width="4" height="92" rx="0" fill="#88bcff" stroke="none" stroke-width="1.5"/>
+<text x="54" y="143" font-size="22" fill="#88bcff" font-weight="700" text-anchor="start">Host CPU</text>
+<text x="54" y="173" font-size="19" fill="#f4f8fe" font-weight="400" text-anchor="start">Pack A and B, submit and poll</text>
+<rect x="576" y="112" width="708" height="92" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
+<rect x="576" y="112" width="4" height="92" rx="0" fill="#64e5cf" stroke="none" stroke-width="1.5"/>
+<text x="594" y="143" font-size="22" fill="#64e5cf" font-weight="700" text-anchor="start">DMA-visible host memory</text>
+<text x="594" y="173" font-size="19" fill="#f4f8fe" font-weight="400" text-anchor="start">A and B are inputs. The CPU reads C after successful completion.</text>
+<path d="M394 159H576" fill="none" stroke="#64e5cf" stroke-width="2.6" marker-end="url(#arr1)" marker-start="url(#arr1)"/>
+<text x="485" y="147" font-size="17" fill="#64e5cf" font-weight="700" text-anchor="middle">Buffers</text>
+<rect x="24" y="274" width="1272" height="786" rx="10" fill="#101c2b" stroke="#88bcff" stroke-width="1.5"/>
+<rect x="289" y="290" width="621" height="62" rx="0" fill="#101c2b" stroke="none" stroke-width="1.5"/>
+<text x="320" y="319" font-size="28" fill="#f4f8fe" font-weight="700" text-anchor="start" class="mono">rtl/processor/matrix_processor.sv</text>
+<text x="320" y="348" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">Top-level RTL   ·   All 11 child modules are shown below.</text>
+<path d="M129 204V383" fill="none" stroke="#88bcff" stroke-width="2.6" marker-end="url(#arr0)" marker-start="url(#arr0)"/>
+<text x="148" y="235" font-size="17" fill="#88bcff" font-weight="700" text-anchor="start">OCL   /   AXI4-Lite</text>
+<text x="148" y="257" font-size="16" fill="#b8cadd" font-weight="400" text-anchor="start">Commands and status</text>
+<path d="M946 204V553H890V592" fill="none" stroke="#64e5cf" stroke-width="2.6" marker-end="url(#arr1)"/>
+<text x="926" y="235" font-size="17" fill="#64e5cf" font-weight="700" text-anchor="end">PCIM   /   AXI4 reads</text>
+<text x="926" y="257" font-size="16" fill="#b8cadd" font-weight="400" text-anchor="end">A, B and final readback</text>
+<path d="M1232 905H1265V204" fill="none" stroke="#64e5cf" stroke-width="2.6" marker-end="url(#arr1)"/>
+<text x="1248" y="235" font-size="17" fill="#64e5cf" font-weight="700" text-anchor="end">PCIM   /   AXI4 writes</text>
+<text x="1248" y="257" font-size="16" fill="#b8cadd" font-weight="400" text-anchor="end">C to host memory</text>
+<rect x="52" y="383" width="268" height="125" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
+<rect x="52" y="383" width="4" height="125" rx="0" fill="#88bcff" stroke="none" stroke-width="1.5"/>
+<text x="66" y="414" font-size="18" fill="#88bcff" font-weight="700" text-anchor="start" class="mono">matrix_regs.sv</text>
+<text x="66" y="443" font-size="17" fill="#f4f8fe" font-weight="400" text-anchor="start">Latch addresses, M, N, K</text>
+<text x="66" y="467" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Lock settings on START</text>
+<text x="66" y="491" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Expose BUSY, DONE, fault</text>
+<rect x="356" y="383" width="268" height="125" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
+<rect x="356" y="383" width="4" height="125" rx="0" fill="#88bcff" stroke="none" stroke-width="1.5"/>
+<text x="370" y="414" font-size="18" fill="#88bcff" font-weight="700" text-anchor="start" class="mono">matrix_descriptor.sv</text>
+<text x="370" y="443" font-size="17" fill="#f4f8fe" font-weight="400" text-anchor="start">Check dimensions and K</text>
+<text x="370" y="467" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Validate DMA ranges</text>
+<text x="370" y="491" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Derive tile counts, strides</text>
+<rect x="660" y="383" width="268" height="125" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
+<rect x="660" y="383" width="4" height="125" rx="0" fill="#88bcff" stroke="none" stroke-width="1.5"/>
+<text x="674" y="414" font-size="18" fill="#88bcff" font-weight="700" text-anchor="start" class="mono">matrix_completion.sv</text>
+<text x="674" y="443" font-size="17" fill="#f4f8fe" font-weight="400" text-anchor="start">Start a valid job</text>
+<text x="674" y="467" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Fence the last C write</text>
+<text x="674" y="491" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Report status to registers</text>
+<rect x="964" y="383" width="268" height="125" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
+<rect x="964" y="383" width="4" height="125" rx="0" fill="#88bcff" stroke="none" stroke-width="1.5"/>
+<text x="978" y="414" font-size="18" fill="#88bcff" font-weight="700" text-anchor="start" class="mono">matrix_address.sv</text>
+<text x="978" y="443" font-size="17" fill="#f4f8fe" font-weight="400" text-anchor="start">Visit C[i,j] in row order</text>
+<text x="978" y="467" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Walk K blocks in order</text>
+<text x="978" y="491" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Reserve an input slot</text>
+<path d="M799 383V366H227V383" fill="none" stroke="#88bcff" stroke-width="2.6" marker-end="url(#arr0)" stroke-dasharray="6 5"/>
+<text x="213" y="372" font-size="16" fill="#88bcff" font-weight="700" text-anchor="end">Status</text>
+<path d="M320 444H356" fill="none" stroke="#88bcff" stroke-width="2.6" marker-end="url(#arr0)"/>
+<path d="M624 444H660" fill="none" stroke="#88bcff" stroke-width="2.6" marker-end="url(#arr0)"/>
+<rect x="941" y="428" width="10" height="32" rx="0" fill="#101c2b" stroke="none" stroke-width="1.5"/>
+<path d="M928 444H964" fill="none" stroke="#88bcff" stroke-width="2.6" marker-end="url(#arr0)"/>
+<path d="M1098 508V592" fill="none" stroke="#88bcff" stroke-width="2.6" marker-end="url(#arr0)"/>
+<text x="1112" y="556" font-size="17" fill="#88bcff" font-weight="700" text-anchor="start">A, B</text>
+<path d="M796 508V592" fill="none" stroke="#88bcff" stroke-width="2.6" marker-end="url(#arr0)" stroke-dasharray="6 5"/>
+<text x="782" y="557" font-size="17" fill="#88bcff" font-weight="700" text-anchor="end">Fence request</text>
+<path d="M1014 508V527H954 M938 527H805 M787 527H490V592" fill="none" stroke="#88bcff" stroke-width="2.6" marker-end="url(#arr0)" stroke-dasharray="6 5"/>
+<text x="475" y="566" font-size="17" fill="#88bcff" font-weight="700" text-anchor="end">Tile tags</text>
+<rect x="964" y="592" width="268" height="125" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
+<rect x="964" y="592" width="4" height="125" rx="0" fill="#88bcff" stroke="none" stroke-width="1.5"/>
+<text x="978" y="623" font-size="18" fill="#88bcff" font-weight="700" text-anchor="start" class="mono">matrix_scheduler.sv</text>
+<text x="978" y="652" font-size="17" fill="#f4f8fe" font-weight="400" text-anchor="start">Queue A and B addresses</text>
+<text x="978" y="676" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Send A, then B</text>
+<text x="978" y="700" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Prefetch future pairs</text>
+<rect x="660" y="592" width="268" height="125" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
+<rect x="660" y="592" width="4" height="125" rx="0" fill="#64e5cf" stroke="none" stroke-width="1.5"/>
+<text x="674" y="623" font-size="18" fill="#64e5cf" font-weight="700" text-anchor="start" class="mono">matrix_read_dma.sv</text>
+<text x="674" y="652" font-size="17" fill="#f4f8fe" font-weight="400" text-anchor="start">Issue ordered bursts</text>
+<text x="674" y="676" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">16 reads in flight at most</text>
+<text x="674" y="700" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Receive 64 B per beat</text>
+<rect x="356" y="592" width="268" height="125" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
+<rect x="356" y="592" width="4" height="125" rx="0" fill="#64e5cf" stroke="none" stroke-width="1.5"/>
+<text x="370" y="623" font-size="18" fill="#64e5cf" font-weight="700" text-anchor="start" class="mono">matrix_input_fifo.sv</text>
+<text x="370" y="652" font-size="17" fill="#f4f8fe" font-weight="400" text-anchor="start">8 × 384 B pairs  ·  3 KiB</text>
+<text x="370" y="676" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Wait for both operands</text>
+<text x="370" y="700" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Free on core acceptance</text>
+<rect x="52" y="592" width="268" height="125" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
+<rect x="52" y="592" width="4" height="125" rx="0" fill="#ffc079" stroke="none" stroke-width="1.5"/>
+<text x="66" y="623" font-size="18" fill="#ffc079" font-weight="700" text-anchor="start" class="mono">matrix_dispatch.sv</text>
+<text x="66" y="652" font-size="17" fill="#f4f8fe" font-weight="400" text-anchor="start">Check output space</text>
+<text x="66" y="676" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Reserve on first K pair</text>
+<text x="66" y="700" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Keep C address and mask</text>
+<path d="M964 655H928" fill="none" stroke="#88bcff" stroke-width="2.6" marker-end="url(#arr0)"/>
+<path d="M660 655H624" fill="none" stroke="#64e5cf" stroke-width="2.6" marker-end="url(#arr1)"/>
+<path d="M356 655H320" fill="none" stroke="#88bcff" stroke-width="2.6" marker-end="url(#arr0)" stroke-dasharray="6 5"/>
+<path d="M186 717V800" fill="none" stroke="#ffc079" stroke-width="2.6" marker-end="url(#arr2)"/>
+<text x="201" y="768" font-size="17" fill="#ffc079" font-weight="700" text-anchor="start">Issue control</text>
+<path d="M490 717V800" fill="none" stroke="#64e5cf" stroke-width="2.6" marker-end="url(#arr1)"/>
+<text x="505" y="768" font-size="17" fill="#64e5cf" font-weight="700" text-anchor="start">A and B tiles</text>
+<rect x="52" y="800" width="572" height="228" rx="5" fill="#282627" stroke="#ffc079" stroke-width="1.5"/>
+<text x="70" y="834" font-size="22" fill="#ffc079" font-weight="700" text-anchor="start" class="mono">matrix_multiply.sv</text>
+<text x="70" y="862" font-size="18" fill="#f4f8fe" font-weight="400" text-anchor="start">Compute wrapper   ·   Children in rtl/compute/</text>
+<rect x="71" y="881" width="227" height="48" rx="4" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
+<text x="184.5" y="911" font-size="17" fill="#f4f8fe" font-weight="700" text-anchor="middle" class="mono">tile_issue.sv</text>
+<rect x="71" y="963" width="227" height="48" rx="4" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
+<text x="184.5" y="993" font-size="17" fill="#f4f8fe" font-weight="700" text-anchor="middle" class="mono">matrix_array.sv</text>
+<rect x="376" y="963" width="227" height="48" rx="4" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
+<text x="489.5" y="993" font-size="17" fill="#f4f8fe" font-weight="700" text-anchor="middle" class="mono">accumulator.sv</text>
+<rect x="376" y="881" width="227" height="48" rx="4" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
+<text x="489.5" y="911" font-size="17" fill="#f4f8fe" font-weight="700" text-anchor="middle" class="mono">tile_result.sv</text>
+<path d="M184 929V963" fill="none" stroke="#ffc079" stroke-width="2.6" marker-end="url(#arr2)"/>
+<path d="M298 987H376" fill="none" stroke="#ffc079" stroke-width="2.6" marker-end="url(#arr2)"/>
+<path d="M489 963V929" fill="none" stroke="#ffc079" stroke-width="2.6" marker-end="url(#arr2)"/>
+<rect x="660" y="800" width="268" height="152" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
+<rect x="660" y="800" width="4" height="152" rx="0" fill="#64e5cf" stroke="none" stroke-width="1.5"/>
+<text x="674" y="831" font-size="18" fill="#64e5cf" font-weight="700" text-anchor="start" class="mono">matrix_output_fifo.sv</text>
+<text x="674" y="860" font-size="17" fill="#f4f8fe" font-weight="400" text-anchor="start">2 × 1 KiB result slots</text>
+<text x="674" y="884" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Zero invalid lanes</text>
+<text x="674" y="908" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Hold until last response</text>
+<rect x="964" y="800" width="268" height="152" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
+<rect x="964" y="800" width="4" height="152" rx="0" fill="#64e5cf" stroke="none" stroke-width="1.5"/>
+<text x="978" y="831" font-size="18" fill="#64e5cf" font-weight="700" text-anchor="start" class="mono">matrix_write_dma.sv</text>
+<text x="978" y="860" font-size="17" fill="#f4f8fe" font-weight="400" text-anchor="start">Drain one C tile at a time</text>
+<text x="978" y="884" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">16 INT32 or 4 INT8 beats</text>
+<text x="978" y="908" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Up to 4 bursts in flight</text>
+<path d="M603 905H660" fill="none" stroke="#ffc079" stroke-width="2.6" marker-end="url(#arr2)"/>
+<path d="M928 905H964" fill="none" stroke="#64e5cf" stroke-width="2.6" marker-end="url(#arr1)"/>
+<path d="M794 800V735H498 M482 735H302V717" fill="none" stroke="#88bcff" stroke-width="2.6" marker-end="url(#arr0)" stroke-dasharray="6 5"/>
+<text x="808" y="771" font-size="17" fill="#88bcff" font-weight="700" text-anchor="start">Space</text>
+<text x="661" y="994" font-size="18" fill="#f4f8fe" font-weight="700" text-anchor="start">One slot drains while the next tile computes.</text>
+<text x="661" y="1020" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">A final 64 B readback orders writes before DONE.</text>
+<text x="32" y="1090" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Host adapter</text>
+<text x="153" y="1090" font-size="17" fill="#88bcff" font-weight="700" text-anchor="start" class="mono">fpga/aws/matrix_ports.svh</text>
+<text x="1284" y="1090" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="end">Direct children are in rtl/processor/   ·   Dashed arrows carry control or tags.</text>
 </svg>

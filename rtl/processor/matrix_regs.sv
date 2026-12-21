@@ -63,7 +63,7 @@ module matrix_regs #(
                                |fault_code, finished, busy};
 
     // Snapshot the addressed word. A stalled read must retain its original
-    // status even if the scheduler completes while RREADY is low.
+    // status even if the job completes while RREADY is low.
     assign s_axil_arready = !s_axil_rvalid;
     always_ff @(posedge clk) begin
         if (rst) begin
