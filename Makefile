@@ -55,3 +55,23 @@ SEED ?= 927
 EXTRA_JOBS ?= 80
 stress:
 	$(PYTHON) run.py golden --core $(CORE) $(CONFIG) $(DMA) --seed $(SEED) --extra-jobs $(EXTRA_JOBS)
+
+.PHONY: bounds prove-rounding
+bounds:
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	for a in 4 8; do for b in 4 8; do \
+	    iverilog -g2012 -s tb_matrix_descriptor -Ptb_matrix_descriptor.A_BITS=$$a \
+	        -Ptb_matrix_descriptor.B_BITS=$$b -o "$$tmp/descriptor" \
+	        rtl/processor/matrix_descriptor.sv tb/tb_matrix_descriptor.sv; \
+	    timeout 30 vvp -n "$$tmp/descriptor"; \
+	done; done; \
+	iverilog -g2012 -s tb_requantize -o "$$tmp/round" rtl/compute/requantize.sv tb/tb_requantize.sv; \
+	timeout 30 vvp -n "$$tmp/round"
+
+prove-rounding:
+	@set -eu; for bits in 4 8; do \
+	    echo "Checking all INT32 inputs and shifts for INT$$bits"; \
+	    yosys -q -p "read_verilog -sv rtl/compute/requantize.sv tb/requantize_spec.sv; \
+	        chparam -set BITS $$bits requantize_spec; prep -top requantize_spec -flatten; \
+	        sat -verify -timeout 60 -prove mismatch 0 -show-inputs -show-outputs"; \
+	done

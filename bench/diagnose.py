@@ -44,6 +44,22 @@ class Job:
     split_c: bool = False
 
 
+def regression():
+    """Repeat the same shapes and stalls across cores, separate from the default sweeps."""
+    delays = dict(read_delay=64, write_delay=96)
+    shapes = ((16,64,16), (16,32,16), (1,32,16), (17,35,33), (21,35,33), (16,192,16))
+    for core in CORES:
+        build = Build(core=core)
+        for m, k, n in shapes:
+            for group, params in (("ideal", {}), ("delayed", delays),
+                                  ("readgap", dict(read_gap=3)), ("writegap", dict(write_gap=3)),
+                                  ("mixed", dict(**delays, read_gap=3, write_gap=3))):
+                yield group, build, Job(m, k, n, **params)
+        for job in (Job(17,35,33,packed=True), Job(21,35,33,packed=True,read_gap=3,write_gap=3),
+                    Job(16,1,96,write_gap=3), Job(split_a=True,split_c=True)):
+            yield "edge", build, job
+
+
 def cases():
     for panel in (0, 1):
         for job in (Job(17,35,33), Job(17,35,33,read_gap=3),
@@ -191,13 +207,16 @@ def report(rows, path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jobs", type=int, default=3)
-    parser.add_argument("--group", choices=sorted({g for g, _, _ in cases()}))
+    parser.add_argument("--group", choices=sorted({"regression"} | {g for g, _, _ in cases()}))
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error("--jobs must be positive")
     need("iverilog", "vvp")
     OUT.mkdir(parents=True, exist_ok=True)
-    selected = [case for case in cases() if args.group in (None, case[0])]
+    if args.group == "regression":
+        selected = list(regression())
+    else:
+        selected = [case for case in cases() if args.group in (None, case[0])]
     rows = run(selected, args.jobs)
     report(rows, OUT / f"{args.group or 'processor'}.csv")
 

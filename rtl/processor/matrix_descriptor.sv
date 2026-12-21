@@ -34,8 +34,13 @@ module matrix_descriptor #(
     // Include padding in the physical bounds. A/B can share read-only
     // storage. C must be disjoint. The largest wide tile count needs
     // 67 bits after conversion to bytes, before checking the DMA limit.
-    wire [56:0] a_count = rows * depth;
-    wire [56:0] b_count = depth * cols;
+    // K_OVERFLOW takes priority over range faults. Only the two range
+    // multipliers can use this bound. Keep the externally visible depth
+    // and strides full width even for rejected jobs.
+    localparam integer DEPTH_BITS = $clog2(((MAX_K + 15) >> 4) + 1);
+    wire [DEPTH_BITS-1:0] range_depth = depth[DEPTH_BITS-1:0];
+    wire [56:0] a_count = rows * range_depth;
+    wire [56:0] b_count = range_depth * cols;
     wire [56:0] c_count = rows * cols;
     wire [66:0] a_end = a_addr + ({10'b0,a_count} << A_SHIFT) - 1;
     wire [66:0] b_end = b_addr + ({10'b0,b_count} << B_SHIFT) - 1;

@@ -128,6 +128,10 @@ assert rows == golden.matmul(a, b, core=core, wide=True)
 
 ## Verification and synthesis
 
+Run `make bounds` to check descriptor limits for all four operand widths and 20,474 rounding cases. `make prove-rounding` uses Yosys SAT to compare both output widths with an independent quotient and guard-bit model over all INT32 inputs and shifts 0–31.
+
+`make diagnose GROUP=regression JOBS=3` writes a separate `regression.csv` with 102 profiles. Each core runs six shapes with minimum latency, response delays of 64/96, three idle clocks between reads or writes, and both delays plus both gaps. Four additional cases cover packed edges, short K with output pressure and split pages. Compare all fields except `simulation_s` across revisions.
+
 Run `make diagnose JOBS=3` for the W4A8 sweeps or `make diagnose GROUP=writes` for one group. Use `JOBS=1` to serialize. `make accuracy` checks signed products, cancellation, clipping and long reductions in Python. `make storage` counts generic cells before FPGA mapping. Results land in `build/diagnostics/*.csv` and the CI artifact `processor-diagnostics`.
 
 | Group | Question it isolates |
@@ -200,7 +204,7 @@ The CSV in `build/bench/` reports tile-interface clocks and relative Frobenius e
 python3 -m bench.area --block mul84 mul44 exact direct digit_decode decode7 round acc pe row
 python3 -m bench.area --block array multiply multiply8 processor --flow rtl early late xcup --jobs 3
 python3 -m bench.area --block multiply multiply8 --core standard --flow xcup_nd
-python3 -m bench.area --block fifo panel --flow xcup
+python3 -m bench.area --block fifo panel descriptor writer output_fifo --flow xcup
 python3 -m bench.area --block formatter formatter32 formatter64 formatter256 --flow early
 python3 -m bench.log_sweep --rows 16
 python3 -m bench.log_sweep --approx
@@ -210,7 +214,7 @@ python3 -m bench.log_sweep --acc
 Each run prints a private directory with scripts or logs and CSV results. To repeat the old probes, extract `git archive fa48042 rtl` into an empty directory and give `bench.area` its `rtl` path with `--rtl` and `--legacy-clear`. The latter switches the scalar, PE and row probes. Use `--jobs 1` for large designs on smaller machines. Unused logic is pruned for the single PE. Every external data bit in the integrated tests is variable.
 
 - [Original](bench/area_fa48042_yosys023.csv), [modular exact](bench/area_mod64_yosys023.csv) and [optimized](bench/area_final_yosys023.csv) are Yosys 0.23 snapshots. The integrated optimized tops are from 79fba49, before adding the optional panel. Standalone FIFO rows use f982494. Wall times depend on concurrent jobs. Blank entries are unmeasured or inapplicable. `rtl` counts word operators before mapping. `early` flattens during synthesis. `late` maps modules first as in `make compare`. Generic totals equal FF plus combinational cells. Mux counts are subsets. The optimized wrapper totals for early versus late were 163,184 vs 174,710 exact, 226,878 vs 231,271 direct and 167,457 vs 167,676 standard. Cross-module optimization changes the ranking.
-- `xcup` reports logic LUTs, FD registers, CARRY4, MUXF, RAM and DSP primitives separately. `xcup_nd` disables DSPs. These counts vary with source order and tool version. Do not sum isolated blocks or infer MHz from generic depth. Default complete processor LUT/DSP counts were 54,434/12 exact, 63,438/12 direct and 38,628/268 standard. The three 29-bit descriptor count multiplications explain the 12 common DSPs. The longest generic processor path (98 cells) ran from M through validation and launch to address state. The wrapper path (42 cells) ran through requantization. Neither is routed timing.
+- `xcup` reports logic LUTs, FD registers, CARRY4, MUXF, RAM and DSP primitives separately. `xcup_nd` disables DSPs. These counts vary with source order and tool version. Do not sum isolated blocks or infer MHz from generic depth. Default complete processor LUT/DSP counts were 54,434/12 exact, 63,438/12 direct and 38,628/268 standard. In that snapshot the three 29-bit descriptor count multiplications explain the 12 common DSPs. The longest generic processor path (98 cells) ran from M through validation and launch to address state. The wrapper path (42 cells) ran through requantization. Neither is routed timing.
 - [Array sweep](bench/log_sweep_yosys023.csv) compares unwrapped scales 32 and 18 with modular 61. Unmasked LUT counts were 17,970, 11,478 and 10,166. Tying absent high digits low reduced the last to 7,347. The two shifts for W4A8 are 0 and 4. The 8-bit shift is needed only for two high digits. Sharing eight positive reconstructions per row in direct mode raised LUTs from 16,867 to 19,008 and added one selection stage.
 - Direct at 3…7 fractional bits had worst W4A8 errors of 64, 26, 12, 8 and 3. Relative Frobenius errors were 3.78%, 1.40%, 0.73%, 0.49% and 0.18% on the K=64 uniform case. [One-row alternatives](bench/approx_yosys023.csv) show Mitchell saves LUTs but raises the worst error to 64. Eight-segment interpolation used 16 DSPs and more LUTs. Keep seven bits pending task-level evidence.
 - [Accumulator sweep](bench/acc_sweep_yosys023.csv) compares sign restoration, folding subtraction into the add and clearing the feedback first. The last used 47 LUTs in the isolated digit-plus-sum probe, folding used 49. For W4A8 use `1 + bit_length(1024 × K)` signed bits to include the positive extreme. K of 256, 1024, 4096, 8192, 16384 and 65536 needs 20, 22, 24, 25, 26 and 28 bits respectively. Those are probe widths only. Production retains INT32 and the hardware and host K checks.
@@ -264,6 +268,8 @@ Read replies can interleave because the ID selects a reserved slot. Only a compl
 
 The writer loads the locked C base on valid launch. On a nonfinal `tile_done` it advances by 1,024 bytes wide or `32 × A_BITS` bytes packed. The old address applies through the last AW and W handshakes, even on same-edge replacement. Neither partial bursts nor delayed replies move it. The last base stays available for the final 64-byte readback.
 
+The descriptor rejects an oversized K before considering range faults. For W4A8, K ≤ 2,097,151 permits up to 131,072 K tiles, requiring 18 bits. Only the A and B range products use this narrower operand. Raw validation, strides, the 29 × 29 C count, all 57-bit products and 67-bit last-byte checks retain their full widths.
+
 ### Compute core
 
 Inside [matrix_multiply.sv](rtl/processor/matrix_multiply.sv), the [four stages](docs/diagrams/compute.svg) are issue, array, accumulation and result formatting.
@@ -297,6 +303,7 @@ Inside [matrix_multiply.sv](rtl/processor/matrix_multiply.sv), the [four stages]
 - [pipeline.py](bench/pipeline.py) estimates throughput bounds and FIFO coverage analytically.
 - [replay.py](bench/replay.py) creates host jobs and compares all output bytes. [tb_matrix_replay.sv](tb/tb_matrix_replay.sv) runs them through AXI with page splits.
 - [tb_matrix_processor.sv](tb/tb_matrix_processor.sv) submits and checks entire jobs. [processor_memory.svh](tb/processor_memory.svh) models AXI delays and faults and records timing.
+- [tb_matrix_descriptor.sv](tb/tb_matrix_descriptor.sv) tests large dimensions, aliasing, overflow and fault priority without allocating buffers. [tb_requantize.sv](tb/tb_requantize.sv) exercises rounding and saturation. [requantize_spec.sv](tb/requantize_spec.sv) supplies the independent SAT check.
 - [tb_matrix_regs.sv](tb/tb_matrix_regs.sv) tests register handshakes and locking. [tb_matrix_array.sv](tb/tb_matrix_array.sv) sweeps signed products and checks tag timing.
 - [test_matrix.py](host/test_matrix.py) checks packing, command handling and the F2 client with emulated registers and a memory page. [test_golden.py](host/test_golden.py) checks the arithmetic reference.
 

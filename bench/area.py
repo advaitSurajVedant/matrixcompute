@@ -29,6 +29,9 @@ BLOCKS = {
     "decode7": ("matrix_exp7", {}),
     "round": ("area_round", {}),
     "acc": ("area_acc", {}),
+    "descriptor": ("matrix_descriptor", {}),
+    "writer": ("matrix_write_dma", {}),
+    "output_fifo": ("matrix_output_fifo", {}),
     "fifo": ("matrix_input_fifo", {}),
     "panel": ("matrix_input_fifo", {"A_PANEL": 1}),
     "formatter": ("tile_result", {}),
@@ -80,7 +83,7 @@ def measure(job):
     folder = root / f"{block}_{core}_{flow}"
     folder.mkdir()
     sources = sorted((rtl / "compute").glob("*.sv"))
-    if block in ("multiply", "multiply8", "processor", "fifo", "panel"):
+    if (rtl / "processor" / f"{top}.sv").is_file():
         # Keep the file order identical across integrated tops. Yosys 0.23
         # mapping can vary with generated wire names and source order.
         sources += sorted((rtl / "processor").glob("*.sv"))
@@ -122,8 +125,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--flow", nargs="+", choices=("rtl", "early", "late", "xcup", "xcup_nd"),
                         default=["early", "xcup"])
+    focused = ("formatter", "fifo", "panel", "descriptor", "writer", "output_fifo")
     parser.add_argument("--block", nargs="+", choices=[*BLOCKS, *INTEGRATED],
-                        default=[k for k in BLOCKS if not k.startswith(("formatter","fifo","panel"))] + ["pe", "row"])
+                        default=[k for k in BLOCKS if not k.startswith(focused)] + ["pe", "row"])
     parser.add_argument("--core", nargs="+", choices=CORES, default=CORES)
     parser.add_argument("--jobs", type=int, default=2)
     parser.add_argument("--rtl", type=Path, default=ROOT / "rtl")

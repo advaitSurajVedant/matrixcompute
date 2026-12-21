@@ -385,6 +385,7 @@ module tb_matrix_processor #(
         run_job(16,32,16,0,31,0);
         run_job(1,2,1,0,1,0); // Both signs at 0.5 must round away from zero
         launch(1,1,MAX_K+1,A,C,1); finish_job(7);
+        launch(1,1,32'hffff_ffff,A,C,1); finish_job(7);
         launch(0,1,1,A,C,0); finish_job(2);
         launch(1,1,1,A,C+1,0); finish_job(3);
         launch(1,1,1,A,A,0); finish_job(4);
