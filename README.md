@@ -7,6 +7,7 @@ One CPU command computes `A[M,K] × B[K,N] → C[M,N]`. A and B are signed integ
 ```sh
 sudo apt-get install -y python3 iverilog yosys make
 make host                         # Python tests and documentation examples
+make array CORE=exact             # quick signed-pair sweep, no DMA
 make demo                         # 2×3 by 3×2 through the processor
 make test CORE=exact              # or direct, standard
 make -j3 golden-all               # compare CPU-visible results, all cores
@@ -52,13 +53,24 @@ The [direct-log W4A8 sweeps](BUILD.md#verification-and-synthesis) guided the buf
 
 | W4A8 core | Issues per K | Compute only | One tile, INT32 | One tile, INT8 | Six tiles, INT32 | Generic cells |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Exact log](rtl/compute/log_exact.sv) | 2 | 133 | 164 | 168 | 476 | 204,239 |
-| [Direct log](rtl/compute/log_direct.sv) | 1 | 70 | 101 | 105 | 272 | 240,609 |
-| Standard multiply | 1 | 67 | 98 | 102 | 254 | 177,797 |
+| [Exact log](rtl/compute/log_exact.sv) | 2 | 133 | 164 | 168 | 476 | 174,710 |
+| [Direct log](rtl/compute/log_direct.sv) | 1 | 70 | 101 | 105 | 272 | 231,271 |
+| Standard multiply | 1 | 67 | 98 | 102 | 254 | 167,676 |
 
 Timings are clocks at `ROWS=16`. One tile uses `16×64 × 64×16` and six use the rectangle above. Compute only measures the continuous-input INT32 core. Job columns measure [BUSY](tb/tb_matrix_processor.sv) with minimum-latency AXI responses, excluding host setup and polling. Packing adds 16 formatting clocks and saves 12 write beats for a single tile.
 
-[Generic cells](https://github.com/advaitSurajVedant/matrixcompute/actions/runs/50900038809/job/157117866899) cover the multiply core alone in Yosys. Standard multiplication leads on this workload in both cycles and generic cell count. FPGA LUTs, DSP use and clock speed need a routed build.
+[Cycle and generic-cell snapshots](bench/compare_w4a8.csv) come from Icarus 11 and Yosys 0.23 via `make compare` on the multiply wrapper. [FPGA estimates](BUILD.md#area-and-accuracy-experiments) below use early flattening and `synth_xilinx -family xcup`. They count primitives before packing and routing.
+
+| W4A8 wrapper | LUTs | FFs | DSPs | Useful MACs/clock per 1,000 LUTs |
+| --- | ---: | ---: | ---: | ---: |
+| Exact log | 41,945 | 18,979 | 0 | 2.94 |
+| Direct log | 52,003 | 24,210 | 0 | 4.50 |
+| Standard | 25,592 | 16,417 | 256 | 9.56 |
+| Standard, DSPs disabled | 45,858 | 16,417 | 0 | 5.33 |
+
+**Where logs help.** The exact wrapper uses 8.5% fewer LUTs than the 256-lane fabric multiplier wrapper, but W4A8 needs two issues. At similar throughput an 8×16 fabric multiplier wrapper takes 131 clocks and 34,667 LUTs versus 133 clocks and 41,945 LUTs for exact. Standard wins this comparison. The LUT ratio ignores DSP cost and assumes equal clocks.
+
+For each nonzero digit magnitude `x` in 1…8, exact computes `round(61 × log₂(x)) mod 64`. A six-bit sum addresses seven LUT6 outputs. The generator checks all 64 pairs for conflicting products. This wraparound works only on the checked domain. Zero and sign travel separately. [Worked example](BUILD.md#three-ways-to-multiply-117-by-7).
 
 ### Where time still goes
 

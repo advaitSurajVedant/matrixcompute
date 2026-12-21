@@ -21,12 +21,38 @@ def split(x):
     return low, (x - low) // 16
 
 
+# This software model exercises the bounded code separately from the generated
+# RTL tables. The scoreboard in host.golden still uses ordinary multiplication.
+def digit_code(x):
+    return round(61 * math.log2(abs(x))) % 64
+
+
+def inverse_digits():
+    products = {}
+    for a in range(1, 9):
+        for b in range(1, 9):
+            index = (digit_code(a) + digit_code(b)) % 64
+            if products.setdefault(index, a*b) != a*b:
+                raise ValueError(f"Conflicting products at address {index}")
+    return products
+
+
+DIGITS = inverse_digits()
+
+
+def digit_product(a, b):
+    if not a or not b:
+        return 0
+    value = DIGITS[(digit_code(a) + digit_code(b)) % 64]
+    return -value if (a < 0) != (b < 0) else value
+
+
 def exact(a, b):
     lo_a, hi_a = split(a)
     lo_b, hi_b = split(b)
-    low = log_product(lo_a, lo_b, 32)
-    cross = log_product(lo_a, hi_b, 32) + log_product(hi_a, lo_b, 32)
-    return low + (cross << 4) + (log_product(hi_a, hi_b, 32) << 8)
+    low = digit_product(lo_a, lo_b)
+    cross = digit_product(lo_a, hi_b) + digit_product(hi_a, lo_b)
+    return low + (cross << 4) + (digit_product(hi_a, hi_b) << 8)
 
 
 def values(bits):

@@ -64,11 +64,12 @@ def main():
         folder = work / name
         folder.mkdir(exist_ok=True)
         shutil.copyfile(work / "tiles.txt", folder / "tiles.txt")
-        simulate(folder, args, core, pairs)
+        seconds = simulate(folder, args, core, pairs)
         predicted = ideal
         if name == "direct":
             predicted = matmul(a, b, a_bits=args.a_bits, b_bits=args.b_bits, core=name)
         result = ref.score(folder / "results.txt", predicted, ideal, args)
+        result["simulation_s"] = seconds
         result.update(ref.scalar_errors(multiply, args.a_bits, args.b_bits))
         print(f"  {name}: {result['cycles']} clocks, {result['frobenius_pct']}% matrix error", flush=True)
         return dict(core=name, **config, **result)

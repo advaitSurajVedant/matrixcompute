@@ -84,9 +84,11 @@ def validate():
         dict(packed=True), dict(packed=True,read_delay=64,write_delay=96)))
     tests.append((Build(), Job(n=128, k=1, write_delay=192)))
     tests.extend((Build(converters=count), Job(17,35,33,packed=True)) for count in (32,64,256))
+    tests.extend((Build(a_panel=1), Job(17,35,33,**options)) for options in (
+        {}, dict(read_delay=64,write_delay=96), dict(read_gap=3)))
     measured = run([("validate", b, j) for b,j in tests], 3)
     for (build, job), rtl in zip(tests, measured):
-        pred = model(job, build.rows, converters=build.converters)
+        pred = model(job, build.rows, reuse="A" if build.a_panel else "none", converters=build.converters)
         actual = dict(busy=rtl["busy"], startup=rtl["first_issue"]-1,
                       input_wait_total=rtl["input_wait"]+rtl["between_tiles"],
                       output_wait=rtl["output_wait"], issue=rtl["issue"],

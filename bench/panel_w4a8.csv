@@ -1,0 +1,11 @@
+group,core,rows,input_depth,output_depth,read_limit,write_limit,converters,a_panel,m,k,n,packed,read_delay,write_delay,read_gap,write_gap,split_a,split_c,read,write,busy,issue,first_issue,first_result,reads,writes,peak_ar,peak_aw,input_wait,output_wait,write_issue_overlap,handoffs,ar,aw,between_tiles,last_result,peak_input,peak_output,simulation_s,startup,drain,operand_bytes,output_bytes,useful_macs_per_clock,useful_lane_pct,duplicate_read_bytes,tail
+panel,direct,16,8,1,16,24,16,0,17,35,33,False,0,0,0,0,False,False,0,0,272,210,11,50,109,96,13,1,0,0,80,5,37,24,0,250,8,1,2.5465,10,30,6912,6144,72.188,36.52,4224,22
+panel,direct,16,8,1,16,24,16,0,17,35,33,False,0,0,3,0,False,False,0,0,463,210,26,81,109,96,16,1,96,0,5,0,37,24,80,441,8,1,2.5607,25,30,6912,6144,42.408,36.52,4224,22
+panel,direct,16,8,1,16,24,16,0,17,35,33,False,64,96,0,0,False,False,64,96,496,210,75,114,109,96,16,12,0,0,80,5,37,24,0,314,8,1,2.525,74,30,6912,6144,39.587,36.52,4224,182
+panel,direct,16,8,1,16,24,16,0,1,64,32,False,0,0,0,0,True,False,0,0,170,128,11,79,49,32,12,1,0,0,16,1,19,8,0,148,7,1,1.658,10,10,3072,2048,12.047,6.25,1024,22
+panel,direct,16,8,1,16,24,16,0,1,65,32,False,0,0,0,0,False,False,0,0,172,130,11,80,61,32,13,1,0,0,16,1,21,8,0,150,8,1,1.573,10,10,3840,2048,12.093,6.25,1280,22
+panel,direct,16,8,1,16,24,16,1,17,35,33,False,0,0,0,0,False,False,0,0,272,210,11,50,61,96,9,1,0,0,80,5,25,24,0,250,8,1,2.4723,10,30,3840,6144,72.188,36.52,1152,22
+panel,direct,16,8,1,16,24,16,1,17,35,33,False,0,0,3,0,False,False,0,0,303,210,26,81,61,96,11,1,16,0,80,5,25,24,0,281,8,1,2.3132,25,30,3840,6144,64.802,36.52,1152,22
+panel,direct,16,8,1,16,24,16,1,17,35,33,False,64,96,0,0,False,False,64,96,496,210,75,114,61,96,11,12,0,0,80,5,25,24,0,314,8,1,2.4382,74,30,3840,6144,39.587,36.52,1152,182
+panel,direct,16,8,1,16,24,16,1,1,64,32,False,0,0,0,0,True,False,0,0,170,128,11,79,33,32,8,1,0,0,16,1,14,8,0,148,7,1,1.5241,10,10,2048,2048,12.047,6.25,0,22
+panel,direct,16,8,1,16,24,16,1,1,65,32,False,0,0,0,0,False,False,0,0,172,130,11,80,61,32,13,1,0,0,16,1,21,8,0,150,8,1,1.4151,10,10,3840,2048,12.093,6.25,1280,22

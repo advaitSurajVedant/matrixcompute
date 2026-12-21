@@ -47,3 +47,11 @@ accuracy:
 	$(PYTHON) -m bench.accuracy --csv build/diagnostics/accuracy.csv
 storage:
 	$(PYTHON) -m bench.storage
+
+.PHONY: array stress
+array:
+	$(PYTHON) run.py sim --bench array --core $(CORE) $(CONFIG)
+SEED ?= 927
+EXTRA_JOBS ?= 80
+stress:
+	$(PYTHON) run.py golden --core $(CORE) $(CONFIG) $(DMA) --seed $(SEED) --extra-jobs $(EXTRA_JOBS)

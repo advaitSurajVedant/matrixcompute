@@ -1,0 +1,14 @@
+block,core,flow,ff,comb,mux,depth,lut,carry,dsp,bram,lutram,add,sub,mul,seconds
+exact,,early,27,185,50,11,,,,,,,,,0.619
+exact,,xcup,27,,35,,61,4,0,0,0,,,,3.438
+digit_decode,,early,0,74,38,5,,,,,,,,,0.569
+digit_decode,,xcup,0,,0,,7,0,0,0,0,,,,3.233
+exact4,,early,8,34,13,5,,,,,,,,,0.575
+exact4,,xcup,8,,13,,21,1,0,0,0,,,,3.08
+exact8,,early,8,56,19,9,,,,,,,,,0.627
+exact8,,xcup,8,,0,,18,3,0,0,0,,,,3.376
+pe,exact,early,77,494,107,19,,,,,,,,,1.167
+pe,exact,xcup,74,,0,,121,16,0,0,0,,,,3.423
+row,exact,early,992,7048,1457,19,,,,,,,,,3.424
+row,exact,xcup,989,,0,,1621,211,0,0,0,,,,5.879
+multiply,exact,xcup,18979,,5372,,48958,3469,0,0,0,,,,228.928

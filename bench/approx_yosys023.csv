@@ -1,0 +1,4 @@
+core,scale,rows,variant,stages,issues_per_k,generic,depth,LUT,FD,CARRY,MUXF,DSP,misses,max_abs,mean_abs,uniform_k64_pct
+direct,128,1,plain,4,1,7496,11,1249,848,130,194,0,934,3,0.27832,0.176634
+direct,128,1,segment,4,1,10177,28,1451,1200,194,60,16,1070,3,0.3125,0.187901
+direct,128,1,mitchell,4,1,3019,11,724,607,114,70,0,1920,64,7.99707,4.274292

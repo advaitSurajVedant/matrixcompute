@@ -141,7 +141,12 @@ def measure(binary, build, job):
     actual = (stats["reads"]-1)*64
     unique = kt*(mt*256 + nt*128)
     startup = stats["first_issue"] - 1
-    drain = stats["last_result"] - startup - stats["issue"] - stats["input_wait"] - stats["between_tiles"] - stats["output_wait"]
+    waits = stats["input_wait"] + stats["between_tiles"] + stats["output_wait"]
+    drain = stats["last_result"] - startup - stats["issue"] - waits
+    latency = {"standard": 2, "direct": 5, "exact": 4}[build.core]
+    packing = 256 // build.converters if job.packed else 0
+    if drain != tiles * (latency + packing):
+        raise SystemExit(f"Unaccounted clocks for {build} {job}: {output}")
     return dict(**asdict(build), **asdict(job), **stats,
                 simulation_s=seconds, startup=startup, drain=drain,
                 operand_bytes=actual, output_bytes=stats["writes"]*64,

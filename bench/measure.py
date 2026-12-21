@@ -36,7 +36,9 @@ def timed_run(label, cmd, folder, timeout):
         finally:
             if proc.poll() is None:
                 proc.kill()
-    print(f"  {label} completed in {time.monotonic()-start:.2f}s", flush=True)
+    elapsed = time.monotonic() - start
+    print(f"  {label} completed in {elapsed:.2f}s", flush=True)
+    return round(elapsed, 4)
 
 
 def simulate(folder, args, core, pairs):
@@ -44,8 +46,9 @@ def simulate(folder, args, core, pairs):
     params = [f"-P{top}.{name}={value}" for name, value in parameters(args, core).items()]
     timed_run(f"{folder.name} Icarus compile", ["iverilog", "-g2012", "-s", top, *params, "-o", "test.vvp",
                     *SOURCES, ROOT / "bench/tb_benchmark.sv"], folder, 90)
-    timed_run(f"{folder.name} simulation of {pairs} pairs", ["vvp", "-n", "test.vvp", f"+pairs={pairs}"],
-              folder, int(os.environ.get("SIM_TIMEOUT", 90)))
+    return timed_run(f"{folder.name} simulation of {pairs} pairs",
+                     ["vvp", "-n", "test.vvp", f"+pairs={pairs}"],
+                     folder, int(os.environ.get("SIM_TIMEOUT", 90)))
 
 
 def synthesize(folder, args, core):

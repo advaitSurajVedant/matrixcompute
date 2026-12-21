@@ -142,13 +142,13 @@ Run `make diagnose JOBS=3` for the W4A8 sweeps or `make diagnose GROUP=writes` f
 | `inputs`, `reads`, `outputs`, `writes`, `overlap` | Do more slots or more in-flight requests remove stalls? |
 | `pack`, `pack_slow`, `pack_many` | When do fewer writes repay 16 clocks of conversion? |
 
-The diagnostic table reports BUSY clocks. **In** combines missed input handoffs within and between C tiles. **Out** counts clocks a completed result waits for space. **Overlap** counts write beats during issue. **Lane%** measures useful spatial lanes per issue. **Reread bytes** counts duplicate input bytes across both operands. CSV `tail` runs from the last capture through completion. Counts can overlap.
+The diagnostic table reports BUSY clocks. The script checks that startup, issue, input waits, drain (including conversion), output waits and tail sum to BUSY. Wall time in `simulation_s` excludes compilation. **In** combines missed input handoffs within and between C tiles. **Out** counts clocks a completed result waits for space. **Overlap** counts write beats during issue. **Lane%** measures useful spatial lanes per issue. **Reread bytes** counts duplicate input bytes across both operands. CSV `tail` runs from the last capture through completion. Counts can overlap.
 
 ### Shape, traffic and host benchmarks
 
 The processor passes the valid row count with each pair. It issues `ceil(valid_rows / ROWS)` groups. Unissued sums are stale, so the output FIFO always masks invalid rows. Standalone comparison and UVM drive 16 valid rows to check every padded lane. Yosys 0.23 `synth -top tile_issue` with direct W4A8 and one physical row grew from 6,164 to 6,178 generic cells. With 16 rows it stayed at 6,044. All five row counts retained 13 logic levels in `ltp -noff`.
 
-Run `python3 -m bench.traffic` to check 20 small RTL profiles and generate `build/diagnostics/traffic_model.csv`. The [event model](bench/traffic.py) assumes aligned direct W4A8, default buffer sizes and ordered responses. It tracks input reservations, beat spacing, tile release, write credits and the readback fence. The large shapes, B caching and full drain overlap below are model estimates.
+Run `python3 -m bench.traffic` to check 23 small RTL profiles and generate `build/diagnostics/traffic_model.csv`. The [event model](bench/traffic.py) assumes aligned direct W4A8, default buffer sizes and ordered responses. It tracks input reservations, beat spacing, tile release, write credits and the readback fence. See the [model CSV](bench/traffic_model_w4a8.csv) and [RTL panel CSV](bench/panel_w4a8.csv). The large shapes, B caching and full drain overlap below are model estimates.
 
 - For M=1, K=N=4096, all five arrays take 1,049,888 ideal clocks. One row uses all its lanes. Sixteen rows also handle M=16 in that time and M=128 in 8,398,880 clocks. Raising N to 11008 takes 2,821,520 clocks at M=1 or 16 on the full array.
 - `make diagnose GROUP=panel` measures actual RTL. With `A_PANEL=1`, the first column stores each A block on FIFO pop. Later columns reserve slots with A already credited. Ordered dispatch ensures that all hits follow the fill and precede replacement by the next row. No cache entry survives logically into another command. K above 64 takes the normal path. Run `make golden CORE=direct A_PANEL=1` to check reordered responses.
@@ -159,7 +159,7 @@ Run `python3 -m bench.traffic` to check 20 small RTL profiles and generate `buil
 
 Run `python3 -m bench.host_time` to measure Python packing, mock submission, mock polling and unpacking separately. Submission uses two reads and eleven writes. `wait(read32, spin_reads=1)` allows one immediate retry before the usual 1 ms sleeps. Default zero preserves polling behavior. Mock callbacks exclude PCIe, mapping and DMA costs.
 
-The packed rectangle took 356, 308, 284 and 266 BUSY clocks with 16, 32, 64 and 256 converters respectively. The default keeps 16. Local register enables select the destination group. This cut the isolated 16-converter formatter from 49,083 to 38,273 generic cells and 24,899 to 14,489 LUTs in Yosys 0.23 at unchanged latency. Removing the invalid-cycle output mask saved no additional mapped LUTs.
+The packed rectangle took 356, 308, 284 and 266 BUSY clocks with 16, 32, 64 and 256 converters respectively. Early-flattened formatter costs were 37,232, 48,706, 78,840 and 210,432 generic cells respectively. The default keeps 16. Local register enables select the destination group. This cut the isolated 16-converter formatter from 49,083 to 38,273 generic cells and 24,899 to 14,489 LUTs in Yosys 0.23 at unchanged latency. Removing the invalid-cycle output mask saved no additional mapped LUTs.
 
 Run from the repository root with Python 3.9+, Make, Icarus and Yosys.
 Simulations compile in private directories so concurrent profiles cannot truncate a running binary.
@@ -171,8 +171,8 @@ python3 run.py sim --bench array --core exact   # exhaustive W4A8, no DMA
 python3 run.py sim --bench regs                 # AXI-Lite only
 make compile CORE=direct A_BITS=8 B_BITS=4 ROWS=16
 make golden CORE=direct           # one core
-python3 run.py golden --core exact --rows 4 --extra-jobs 80 --seed 927 \
-  --input-depth 3 --output-depth 3 --read-limit 5 --write-limit 7
+make stress CORE=exact ROWS=4 A_PANEL=1 INPUT_DEPTH=3 OUTPUT_DEPTH=3 \
+  MAX_READ_OUTSTANDING=5 MAX_WRITE_OUTSTANDING=7 SEED=927 EXTRA_JOBS=80
 make -j3 golden-all               # three independent simulations
 make test CORE=exact A_BITS=4 B_BITS=4 ROWS=4
 make profile CORE=direct TRACE=1
@@ -193,6 +193,33 @@ vivado -mode batch -source fpga/compare.tcl -tclargs exact 16 4.0
 - `TRACE=1` prints [cycle-by-cycle handshakes](docs/diagrams/command.svg). `pair` and `capture` mark core input and output acceptance. `release` marks the last accepted address and data for intermediate tiles and the last successful write response for the final tile.
 
 The CSV in `build/bench/` reports tile-interface clocks and relative Frobenius error against integer math. Generic cells and combinational levels are estimates. Use the same Liberty library for ASIC cell area, or compare routed Vivado utilization and timing in `build/vivado/`. To change the time limits, set `SIM_TIMEOUT` or `SYNTH_TIMEOUT` in seconds.
+
+### Area and accuracy experiments
+
+```sh
+python3 -m bench.area --block mul84 mul44 exact direct digit_decode decode7 round acc pe row
+python3 -m bench.area --block array multiply multiply8 processor --flow rtl early late xcup --jobs 3
+python3 -m bench.area --block multiply multiply8 --core standard --flow xcup_nd
+python3 -m bench.area --block fifo panel --flow xcup
+python3 -m bench.area --block formatter formatter32 formatter64 formatter256 --flow early
+python3 -m bench.log_sweep --rows 16
+python3 -m bench.log_sweep --approx
+python3 -m bench.log_sweep --acc
+```
+
+Each run prints a private directory with scripts or logs and CSV results. To repeat the old probes, extract `git archive fa48042 rtl` into an empty directory and give `bench.area` its `rtl` path with `--rtl` and `--legacy-clear`. The latter switches the scalar, PE and row probes. Use `--jobs 1` for large designs on smaller machines. Unused logic is pruned for the single PE. Every external data bit in the integrated tests is variable.
+
+- [Original](bench/area_fa48042_yosys023.csv), [modular exact](bench/area_mod64_yosys023.csv) and [optimized](bench/area_final_yosys023.csv) are Yosys 0.23 snapshots. The integrated optimized tops are from 79fba49, before adding the optional panel. Standalone FIFO rows use f982494. Wall times depend on concurrent jobs. Blank entries are unmeasured or inapplicable. `rtl` counts word operators before mapping. `early` flattens during synthesis. `late` maps modules first as in `make compare`. Generic totals equal FF plus combinational cells. Mux counts are subsets. The optimized wrapper totals for early versus late were 163,184 vs 174,710 exact, 226,878 vs 231,271 direct and 167,457 vs 167,676 standard. Cross-module optimization changes the ranking.
+- `xcup` reports logic LUTs, FD registers, CARRY4, MUXF, RAM and DSP primitives separately. `xcup_nd` disables DSPs. These counts vary with source order and tool version. Do not sum isolated blocks or infer MHz from generic depth. Default complete processor LUT/DSP counts were 54,434/12 exact, 63,438/12 direct and 38,628/268 standard. The three 29-bit descriptor count multiplications explain the 12 common DSPs. The longest generic processor path (98 cells) ran from M through validation and launch to address state. The wrapper path (42 cells) ran through requantization. Neither is routed timing.
+- [Array sweep](bench/log_sweep_yosys023.csv) compares unwrapped scales 32 and 18 with modular 61. Unmasked LUT counts were 17,970, 11,478 and 10,166. Tying absent high digits low reduced the last to 7,347. The two shifts for W4A8 are 0 and 4. The 8-bit shift is needed only for two high digits. Sharing eight positive reconstructions per row in direct mode raised LUTs from 16,867 to 19,008 and added one selection stage.
+- Direct at 3…7 fractional bits had worst W4A8 errors of 64, 26, 12, 8 and 3. Relative Frobenius errors were 3.78%, 1.40%, 0.73%, 0.49% and 0.18% on the K=64 uniform case. [One-row alternatives](bench/approx_yosys023.csv) show Mitchell saves LUTs but raises the worst error to 64. Eight-segment interpolation used 16 DSPs and more LUTs. Keep seven bits pending task-level evidence.
+- [Accumulator sweep](bench/acc_sweep_yosys023.csv) compares sign restoration, folding subtraction into the add and clearing the feedback first. The last used 47 LUTs in the isolated digit-plus-sum probe, folding used 49. For W4A8 use `1 + bit_length(1024 × K)` signed bits to include the positive extreme. K of 256, 1024, 4096, 8192, 16384 and 65536 needs 20, 22, 24, 25, 26 and 28 bits respectively. Those are probe widths only. Production retains INT32 and the hardware and host K checks.
+
+### Three ways to multiply −117 by 7
+
+Standard sign-extends the 12-bit result −819. Exact splits −117 (0x8B) into low −5 and high −7. The signed low nibble borrows 16, so add one to the upper nibble −8. Codes for 5 and 7 are 14 and 43. Addresses 57 and 22 decode to 35 and 49. Both terms are negative. The accumulator receives −35 then −784, totaling −819.
+
+Direct adds 879 and 359, giving 1,238 = 9 × 128 + 86. The inverse ROM gives 26,102. Its top 11 bits are 1,631. Append a guard zero, then shift right by 10 − 9. The result is 1,631, or integer 815 with guard 1. Negative rounding produces −816. Repeating 64 times gives −52,224 versus −52,416. The error reaches the 3K bound.
 
 ## AWS F2
 
@@ -257,6 +284,9 @@ Inside [matrix_multiply.sv](rtl/processor/matrix_multiply.sv), the [four stages]
 - [compare.tcl](fpga/compare.tcl) places and routes the multiply core alone in Vivado and reports timing and utilization.
 
 ### Benchmarks and tests
+
+- [area.py](bench/area.py) maps live-port [probes](bench/area.sv) and production modules. [log_sweep.py](bench/log_sweep.py) builds isolated variants with [shared reconstruction](bench/shared.svh), [approximate inverses](bench/approx.sv) and [accumulation probes](bench/acc_sweep.sv).
+- [traffic.py](bench/traffic.py) checks an event model against RTL. [host_time.py](bench/host_time.py) times Python with mock registers.
 
 - [diagnose.py](bench/diagnose.py) varies one processor setting at a time. [accuracy.py](bench/accuracy.py) checks numerical edge cases. [storage.py](bench/storage.py) counts flip-flops and logic for queues, scheduling and DMA.
 - [compare.py](bench/compare.py) compares cores on identical inputs. [reference.py](bench/reference.py) generates and scores tiles. [measure.py](bench/measure.py) runs Icarus and Yosys. [tb_benchmark.sv](bench/tb_benchmark.sv) counts clocks without DMA stalls.
