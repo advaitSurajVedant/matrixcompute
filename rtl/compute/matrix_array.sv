@@ -29,18 +29,18 @@ module matrix_array #(
 
     // Tags follow the selected datapath. Only valid bits need clearing on reset.
     logic [STAGES-1:0] valid;
-    logic [5:0] tag [0:STAGES-1];
+    logic [6*STAGES-1:0] tag;
     integer stage;
     always_ff @(posedge clk) begin
         valid[0] <= !rst && in_valid;
-        tag[0]   <= tag_in;
+        tag[0 +: 6]   <= tag_in;
         for (stage = 1; stage < STAGES; stage = stage + 1) begin
             valid[stage] <= !rst && valid[stage-1];
-            tag[stage]   <= tag[stage-1];
+            tag[6*stage +: 6]   <= tag[6*(stage-1) +: 6];
         end
     end
     assign out_valid = valid[STAGES-1];
-    assign tag_out = tag[STAGES-1];
+    assign tag_out = tag[6*(STAGES-1) +: 6];
 
     // Assemble each row locally before joining the array-wide result.
     wire [511:0] row_terms [0:ROWS-1];

@@ -49,9 +49,7 @@ module matrix_regs #(
     assign a_addr = {args[3], args[2]};
     assign b_addr = {args[5], args[4]};
     assign c_addr = {args[7], args[6]};
-    assign m = args[8];
-    assign n = args[9];
-    assign k = args[10];
+    assign {k, n, m} = {args[10], args[9], args[8]};
 
     function automatic is_arg(input [31:0] addr);
         is_arg = (addr[1:0] == 0 && addr >= 32'h08 && addr <= 32'h28);

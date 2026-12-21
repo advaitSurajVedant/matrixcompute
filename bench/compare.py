@@ -5,6 +5,7 @@ import csv
 import operator
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
@@ -50,8 +51,9 @@ def main():
     args = parse_args()
     config = {k: v for k, v in vars(args).items() if k not in ("sim_only", "liberty", "jobs")}
     tag = f"a{args.a_bits}_b{args.b_bits}_r{args.rows}_{args.m}x{args.k}x{args.n}_s{args.seed}"
-    work = ROOT / "build" / "bench" / tag
-    work.mkdir(parents=True, exist_ok=True)
+    parent = ROOT / "build" / "bench"
+    parent.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix=tag + "_", dir=parent))
     a, b = ref.workload(args)
     ideal = matmul(a, b, a_bits=args.a_bits, b_bits=args.b_bits)
     pairs = ref.write_tiles(work / "tiles.txt", args, a, b)

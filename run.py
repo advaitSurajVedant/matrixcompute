@@ -3,9 +3,9 @@ import argparse
 import os
 from pathlib import Path
 import shutil
-import subprocess
+import tempfile
+from bench.measure import timed_run
 import sys
-import time
 
 ROOT = Path(__file__).resolve().parent
 CORES = {"exact": 0, "direct": 1, "standard": 2}
@@ -32,13 +32,12 @@ if os.name == "nt":
 
 def run(*cmd, cwd=ROOT):
     print("+", *cmd, flush=True)
-    start = time.monotonic()
-    timeout = int(os.environ.get("SIM_TIMEOUT", 90)) if cmd[0] == "vvp" else None
-    try:
-        subprocess.run(cmd, cwd=cwd, check=True, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        sys.exit(f"{cmd[2]} exceeded {timeout}s. Override with SIM_TIMEOUT=180.")
-    print(f"  {time.monotonic()-start:.2f}s", flush=True)
+    label, limit = {
+        "iverilog": ("Icarus compile", 90),
+        "vvp": ("RTL simulation", int(os.getenv("SIM_TIMEOUT", "90"))),
+        "yosys": ("Yosys synthesis", int(os.getenv("SYNTH_TIMEOUT", "600"))),
+    }.get(cmd[0], ("Python checks", 90))
+    timed_run(label, cmd, cwd, limit)
 
 
 def need(*names):
@@ -60,7 +59,7 @@ def parameters(args, processor=False):
     return config
 
 
-def simulate(args):
+def simulate(args, folder):
     need("iverilog")
     if args.action != "compile":
         need("vvp")
@@ -72,7 +71,7 @@ def simulate(args):
             del config["ROWS"]
         params = [f"-P{top}.{k}={v}" for k, v in config.items()]
         tag = "_".join([name, *map(str, config.values())])
-        binary = f"build/{tag}.vvp"
+        binary = folder / f"{tag}.vvp"
         run("iverilog", "-g2012", "-Wall", "-s", top, *params, "-o", binary,
             *files, f"tb/{top}.sv")
         if args.action != "compile":
@@ -90,8 +89,8 @@ def golden_test(args):
     need("iverilog", "vvp")
     config = parameters(args, processor=True)
     top = "tb_matrix_replay"
-    folder = ROOT / "build" / ("golden_" + "_".join(map(str, config.values())))
-    folder.mkdir(exist_ok=True)
+    prefix = "golden_" + "_".join(map(str, config.values()))
+    folder = Path(tempfile.mkdtemp(prefix=prefix + "_", dir=ROOT / "build"))
     expected = replay.prepare(folder, args)
     params = [f"-P{top}.{k}={v}" for k, v in config.items()]
     run("iverilog", "-g2012", "-Wall", "-s", top, *params, "-o", folder / "test.vvp",
@@ -117,7 +116,7 @@ def synth(args):
     log = ROOT / "build" / (tag + ".log")
     try:
         run("yosys", "-q", "-l", str(log), "-p", "; ".join(commands))
-    except subprocess.CalledProcessError:
+    except SystemExit:
         if log.is_file():
             print("\n".join(log.read_text(errors="replace").splitlines()[-25:]))
         raise
@@ -161,14 +160,15 @@ def main():
             parser.error(f"{args.action} uses A_BITS=8 B_BITS=4")
         args.bench = "processor"
     if args.action in ("compile", "sim", "test", "demo", "profile"):
-        simulate(args)
+        if args.action == "compile":
+            simulate(args, ROOT / "build")
+        else:
+            with tempfile.TemporaryDirectory(dir=ROOT / "build") as folder:
+                simulate(args, Path(folder))
     if args.action in ("synth", "fpga"):
         synth(args)
     print("PASS", args.action)
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except subprocess.CalledProcessError as failure:
-        sys.exit(failure.returncode)
+    main()

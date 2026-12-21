@@ -8,7 +8,7 @@ module accumulator #(parameter integer ROWS = 16) (
     input  wire clk, rst, retire,
     input  wire [5:0] tag,
     input  wire [ROWS*16*32-1:0] terms,
-    output wire [8191:0] sums
+    output logic [8191:0] sums
 );
     localparam integer LANES = ROWS*16;
     wire [3:0] group_id = tag[3:0];
@@ -31,8 +31,9 @@ module accumulator #(parameter integer ROWS = 16) (
         if (!rst && retire)
             bank[group_id] <= clear ? terms : add_group(bank[group_id], terms);
     end
-    for (genvar g = 0; g < 16/ROWS; g = g+1) begin : groups
-        assign sums[g*GROUP_BITS +: GROUP_BITS] = bank[g];
+    always_comb begin
+        for (integer g = 0; g < 16/ROWS; g = g+1)
+            sums[g*GROUP_BITS +: GROUP_BITS] = bank[g];
     end
 endmodule
 

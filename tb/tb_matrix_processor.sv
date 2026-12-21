@@ -71,7 +71,10 @@ module tb_matrix_processor #(
             #5 clk = 0;
             #1;
             cycles = cycles + 1;
-            if (cycles - command_start > 30000) $fatal(1, "Command timeout");
+            if (cycles - command_start > 30000)
+                $fatal(1, "Command timeout at %0d AR beats=%0d R=%0d AW=%0d W=%0d B=%0d issue=%0d pair=%b result=%b/%b",
+                       cycles, requested, reads, aw_count, writes, b_count, issue_clocks,
+                       dut.pair_valid, dut.out_valid, dut.out_ready);
         end
     endtask
 

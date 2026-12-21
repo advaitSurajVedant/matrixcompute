@@ -140,8 +140,13 @@ Run `make diagnose JOBS=3` for the W4A8 sweeps or `make diagnose GROUP=writes` f
 The diagnostic table reports BUSY clocks. **In** combines missed input handoffs within and between C tiles. **Out** counts clocks a completed result waits for space. **Overlap** counts write beats during issue. **Lane%** measures useful spatial lanes per issue. **Reread bytes** counts duplicate input bytes across both operands. CSV `tail` runs from the last capture through completion. Counts can overlap.
 
 Run from the repository root with Python 3.9+, Make, Icarus and Yosys.
+Simulations compile in private directories so concurrent profiles cannot truncate a running binary.
+Golden and comparison runs retain unique folders under `build/`. The runner prints elapsed time every ten seconds.
+On Icarus 11 a continuous assignment from a constant unpacked register-array word directly to a port can leave it unknown. Keep the packed tags, grouped dimension outputs and procedural accumulator read when refactoring.
 
 ```sh
+python3 run.py sim --bench array --core exact   # exhaustive W4A8, no DMA
+python3 run.py sim --bench regs                 # AXI-Lite only
 make compile CORE=direct A_BITS=8 B_BITS=4 ROWS=16
 make golden CORE=direct           # one core
 make -j3 golden-all               # three independent simulations

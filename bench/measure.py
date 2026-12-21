@@ -25,7 +25,8 @@ def timed_run(label, cmd, folder, timeout):
             while proc.poll() is None:
                 remaining = timeout - (time.monotonic() - start)
                 if remaining <= 0:
-                    raise SystemExit(f"{label} exceeded {timeout}s in {folder}")
+                    hint = "Check the last simulated clock and handshake trace for stalls or a delta loop." if cmd[0] == "vvp" else "Check the last tool output."
+                    raise SystemExit(f"{label} exceeded {timeout}s in {folder}. {hint}")
                 try:
                     proc.wait(timeout=min(10, remaining))
                 except subprocess.TimeoutExpired:
