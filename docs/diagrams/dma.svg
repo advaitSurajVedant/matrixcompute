@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1320" height="1040" viewBox="0 0 1320 1040" role="img" aria-labelledby="title desc">
 <title id="title">Burst DMA in rtl/processor</title>
-<desc id="desc">The ordered read engine issues A then B bursts and fills input slots. The write engine drains a result slot over independent address and data channels and retires responses. The completion module requests a final read on success.</desc>
+<desc id="desc">The read engine issues A then B and uses return IDs to fill slots out of order. The write engine drains a result slot over independent address and data channels and retires responses. The completion module requests a final read on success.</desc>
 <style>text {font-family:Arial,Helvetica,sans-serif} .mono {font-family:Consolas,monospace}</style>
 <defs>
 <marker id="arr0" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="9" refY="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#88bcff"/></marker>
@@ -14,7 +14,7 @@
 <rect x="0" y="0" width="1320" height="1040" rx="0" fill="#0e1622" stroke="none" stroke-width="1.5"/>
 <text x="36" y="48" font-size="34" fill="#f4f8fe" font-weight="700" text-anchor="start">Burst DMA and completion</text>
 <text x="1284" y="44" font-size="18" fill="#88bcff" font-weight="700" text-anchor="end">02   /   MEMORY</text>
-<text x="36" y="82" font-size="20" fill="#b8cadd" font-weight="400" text-anchor="start">All modules shown live in rtl/processor/. Each transfer carries 64 bytes. Bursts use ID 0 and never cross a 4 KiB boundary.</text>
+<text x="36" y="82" font-size="20" fill="#b8cadd" font-weight="400" text-anchor="start">rtl/processor/   ·   64 B per beat   ·   Bursts stop at 4 KiB boundaries   ·   Unique active read IDs, write ID 0</text>
 <path d="M36 105H1284" fill="none" stroke="#36485e" stroke-width="1.6"/>
 <rect x="36" y="133" width="1248" height="303" rx="6" fill="#11282e" stroke="#64e5cf" stroke-width="1.5"/>
 <text x="58" y="173" font-size="25" fill="#64e5cf" font-weight="700" text-anchor="start" class="mono">matrix_read_dma.sv</text>
@@ -28,26 +28,26 @@
 <rect x="484" y="198" width="352" height="130" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
 <rect x="484" y="198" width="4" height="130" rx="0" fill="#64e5cf" stroke="none" stroke-width="1.5"/>
 <text x="502" y="229" font-size="22" fill="#64e5cf" font-weight="700" text-anchor="start">AR   /   read address</text>
-<text x="502" y="259" font-size="19" fill="#f4f8fe" font-weight="400" text-anchor="start">Wait for a free burst slot</text>
+<text x="502" y="259" font-size="19" fill="#f4f8fe" font-weight="400" text-anchor="start">Wait for the next ID to free</text>
 <text x="502" y="284" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">Present address and length</text>
-<text x="502" y="309" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">Queue length on acceptance</text>
+<text x="502" y="309" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">Save slot and bank range</text>
 <rect x="912" y="198" width="350" height="130" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
 <rect x="912" y="198" width="4" height="130" rx="0" fill="#64e5cf" stroke="none" stroke-width="1.5"/>
 <text x="930" y="229" font-size="22" fill="#64e5cf" font-weight="700" text-anchor="start">R   /   read data</text>
 <text x="930" y="259" font-size="19" fill="#f4f8fe" font-weight="400" text-anchor="start">Check ID, response and RLAST</text>
-<text x="930" y="284" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">Forward each valid beat</text>
+<text x="930" y="284" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">Route by ID to slot and bank</text>
 <text x="930" y="309" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">Retire on expected last beat</text>
 <path d="M408 263H484" fill="none" stroke="#88bcff" stroke-width="2.6" marker-end="url(#arr0)"/>
 <path d="M836 263H912" fill="none" stroke="#64e5cf" stroke-width="2.6" marker-end="url(#arr1)"/>
 <path d="M1086 328V358H656V328" fill="none" stroke="#88bcff" stroke-width="2.6" marker-end="url(#arr0)" stroke-dasharray="6 5"/>
-<text x="870" y="382" font-size="17" fill="#88bcff" font-weight="700" text-anchor="middle">Return one burst slot</text>
+<text x="870" y="382" font-size="17" fill="#88bcff" font-weight="700" text-anchor="middle">Release the read ID</text>
 <text x="58" y="394" font-size="19" fill="#f4f8fe" font-weight="700" text-anchor="start" class="mono">To matrix_input_fifo.sv</text>
 <text x="58" y="418" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">One W4A8 pair needs four A beats and two B beats.</text>
 <path d="M1220 328V408H536" fill="none" stroke="#64e5cf" stroke-width="2.6" marker-end="url(#arr1)"/>
 <text x="618" y="396" font-size="17" fill="#64e5cf" font-weight="700" text-anchor="middle">64 B per beat</text>
 <rect x="36" y="465" width="1248" height="314" rx="6" fill="#292421" stroke="#ffc079" stroke-width="1.5"/>
 <text x="58" y="505" font-size="25" fill="#ffc079" font-weight="700" text-anchor="start" class="mono">matrix_write_dma.sv</text>
-<text x="1260" y="504" font-size="19" fill="#ffc079" font-weight="700" text-anchor="end">Up to 4 outstanding bursts for one tile</text>
+<text x="1260" y="504" font-size="19" fill="#ffc079" font-weight="700" text-anchor="end">Up to 24 bursts across tiles</text>
 <rect x="58" y="538" width="350" height="140" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
 <rect x="58" y="538" width="4" height="140" rx="0" fill="#ffc079" stroke="none" stroke-width="1.5"/>
 <text x="76" y="569" font-size="22" fill="#ffc079" font-weight="700" text-anchor="start">Burst planner</text>
@@ -71,7 +71,7 @@
 <text x="930" y="624" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">Check response and ID</text>
 <text x="930" y="649" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">Retire one burst per reply</text>
 <path d="M1086 678V718H238V678" fill="none" stroke="#88bcff" stroke-width="2.6" marker-end="url(#arr0)" stroke-dasharray="6 5"/>
-<text x="660" y="751" font-size="18" fill="#88bcff" font-weight="700" text-anchor="middle">Return a burst slot on each B response. Release the FIFO head after the last successful response.</text>
+<text x="660" y="751" font-size="18" fill="#88bcff" font-weight="700" text-anchor="middle">Each B returns one credit. Reuse intermediate slots after AW and W. The final tile waits for all replies.</text>
 <text x="36" y="831" font-size="25" fill="#88bcff" font-weight="700" text-anchor="start" class="mono">matrix_completion.sv</text>
 <text x="1284" y="830" font-size="19" fill="#88bcff" font-weight="700" text-anchor="end">One completion per command</text>
 <rect x="36" y="857" width="588" height="141" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>

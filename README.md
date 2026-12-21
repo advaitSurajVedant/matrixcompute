@@ -2,19 +2,21 @@
 
 One CPU command computes `A[M,K] × B[K,N] → C[M,N]`. A and B are signed integers. The processor owns tiling, accumulation and writeback. Software owns quantization, DMA mapping and cropping.
 
+[Software guide](BUILD.md#running-a-linear-layer) · [Source file map](BUILD.md#source-file-map) · [Benchmarks](BUILD.md#verification-and-synthesis) · [AWS F2](BUILD.md#aws-f2)
+
 ```sh
 sudo apt-get install -y python3 iverilog yosys make
+make host                         # Python tests and documentation examples
 make demo                         # 2×3 by 3×2 through the processor
 make test CORE=exact              # or direct, standard
 make -j3 golden-all               # compare CPU-visible results, all cores
 make profile CORE=direct          # includes input DMA and writeback
+make diagnose                     # vary shape, buffers and memory delays
+make accuracy                     # W4A8 arithmetic and rounding
+make storage                      # isolated queues and DMA control
 make compare-fast                 # all three cores, compute only
 make compare                      # add Yosys area and depth, JOBS=1 to serialize
 ```
-
-[CPU interface, buffer layout, Python example and F2 build](BUILD.md)
-
-[Source file map](BUILD.md#source-file-map) · [Processor experiments](BUILD.md#verification-and-synthesis)
 
 ## Processor pipeline
 
@@ -24,14 +26,12 @@ Start at [rtl/processor/matrix_processor.sv](rtl/processor/matrix_processor.sv).
 
 The processor runs one command at a time. Reads, computation and writes can overlap across tiles. A transfer occurs on a rising edge with both valid and ready high.
 
-### Inside the stages
-
-| Detail diagram | Data flow and RTL |
+| Follow one job | What happens |
 | --- | --- |
-| [Scheduling and buffers](docs/diagrams/buffers.svg) | [Registers](rtl/processor/matrix_regs.sv) lock the command. After [validation](rtl/processor/matrix_descriptor.sv), the [address generator](rtl/processor/matrix_address.sv) visits C tiles in row-major order. It queues each pair of [source addresses](rtl/processor/matrix_scheduler.sv) and reserves one [input slot](rtl/processor/matrix_input_fifo.sv) on the same clock. |
-| [Burst DMA](docs/diagrams/dma.svg) | [Reads](rtl/processor/matrix_read_dma.sv) fill A then B in order. [Writes](rtl/processor/matrix_write_dma.sv) release an [output slot](rtl/processor/matrix_output_fifo.sv) only on its last successful response. [Completion](rtl/processor/matrix_completion.sv) reads back the last 64 bytes of C once per job before DONE. |
-| [Multiply and accumulate](docs/diagrams/compute.svg) | The [dispatcher](rtl/processor/matrix_dispatch.sv) claims C capacity on the first K block. [Issue](rtl/compute/tile_issue.sv) selects operands. The [array](rtl/compute/matrix_array.sv) broadcasts them. The [accumulator](rtl/compute/accumulator.sv) holds INT32 sums across K blocks until [formatting](rtl/compute/tile_result.sv). |
-| [Two-tile timing](docs/diagrams/command.svg) | In the direct-log example, the first result is captured at clock 80. All 16 write beats for that result overlap issue for the second tile. |
+| [Schedule and buffer](docs/diagrams/buffers.svg) | START locks the descriptor. The scheduler reserves one slot on A, sends B to the same slot and advances to the next K block. Tagged read replies may interleave. Only the oldest complete pair can leave. |
+| [Multiply](docs/diagrams/compute.svg) | The dispatcher saves C's address and edge sizes on the first pair. Each issue broadcasts one A column and one B row. INT32 sums stay local through all K blocks. The result bypasses conversion or packs one row per clock. |
+| [Write back](docs/diagrams/dma.svg) | The output FIFO masks padding. An intermediate slot frees when both address and data are accepted. The writer counts replies across tiles. After all replies succeed, the processor reads back the final 64 bytes before DONE. |
+| [Two-tile trace](docs/diagrams/command.svg) | At clock 79 the FIFO captures C0 and the core takes the first pair for C1. All 16 C0 write beats overlap C1 issue. The job takes 170 BUSY clocks. |
 
 For `17×35 × 35×33`, the six C tiles each consume three pairs with `valid_k = 16, 16, 3`. Only one lane of the bottom-right tile survives cropping. The processor fetches 18 pairs and writes six tiles. Without an operand cache, that means reading 6,912 bytes for 2,688 bytes of distinct padded inputs.
 
@@ -39,18 +39,31 @@ For `17×35 × 35×33`, the six C tiles each consume three pairs with `valid_k =
 
 W4A8 gives activations eight signed bits and halves weight storage compared with INT8 weights. A 16×16 [broadcast array](docs/diagrams/dataflow.svg) shares 32 log encoders across 256 lanes. Lowering `ROWS` reuses lanes across row groups without changing the host layout.
 
-Eight input slots hold 3 KiB of W4A8 payload. Eight ready pairs cover 128 direct issue clocks when each has 16 valid K terms. Two 1 KiB output slots let one tile drain while the next is computed. These capacities exclude tags, the active pair and the core's 1 KiB accumulator.
+The [direct-log W4A8 sweeps](BUILD.md#verification-and-synthesis) guided the buffer sizes.
 
-| W4A8 core | Issues per K | Compute only | One tile, INT32 | One tile, INT8 | Six tiles, INT32 |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| [Exact log](rtl/compute/log_exact.sv) | 2 | 133 | 165 | 169 | 482 |
-| [Direct log](rtl/compute/log_direct.sv) | 1 | 70 | 102 | 106 | 278 |
-| Standard multiply | 1 | 67 | 99 | 103 | 260 |
+| Resource | Default | Reason |
+| --- | --- | --- |
+| Input FIFO | 8 pairs, 3 KiB | Each pair is 256 B of A plus 128 B of B. With K=192 and 64 extra read clocks, four slots spent 18 clocks waiting for inputs. Eight eliminated the wait. |
+| Read DMA | 16 live IDs | Enough for eight aligned pairs. Increasing to 32 left the same job at 357 clocks. |
+| Output FIFO | 1 slot, 1 KiB | The separate 1 KiB accumulator can compute while the writer drains. One, two and four slots had identical job times in both output sweeps. |
+| Write DMA | 24 bursts | Six aligned INT32 tiles generate 24 bursts. At 96 clocks of response delay, 24 matched 32 and used the same five-bit counter width as 16. |
 
-All values after the issue count are clocks at `ROWS=16`. One tile uses `16×64 × 64×16` and six use the rectangle above. Compute only measures the continuous-input INT32 core. Job columns measure [BUSY](tb/tb_matrix_processor.sv) with minimum-latency AXI responses, excluding host setup and polling. Packing adds 16 formatting clocks and saves 12 write beats for a single tile.
+### Simulated clocks
 
-The [previous DMA](https://github.com/advaitSurajVedant/matrixcompute/tree/2e06bae9cefe86db05838ef90347867173aa994b) took 188 and 876 clocks for the two direct-log INT32 cases. With burst reads, a full pair takes six data beats. The array can issue 16 clocks of direct work per pair without waiting for the next one when memory keeps up.
+| W4A8 core | Issues per K | Compute only | One tile, INT32 | One tile, INT8 | Six tiles, INT32 | Generic cells |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Exact log](rtl/compute/log_exact.sv) | 2 | 133 | 164 | 168 | 476 | 204,239 |
+| [Direct log](rtl/compute/log_direct.sv) | 1 | 70 | 101 | 105 | 272 | 240,609 |
+| Standard multiply | 1 | 67 | 98 | 102 | 254 | 177,797 |
 
-With [64 extra read clocks and 96 extra write-response clocks](BUILD.md#verification-and-synthesis), the six-tile direct job takes 867 clocks. A build with both queues and both outstanding limits set to one takes 4,359. The default build spends 292 clocks waiting for an output slot. These are [simulated delays](https://github.com/advaitSurajVedant/matrixcompute/actions/runs/50895234034/job/157101403625), independent of the target board.
+Timings are clocks at `ROWS=16`. One tile uses `16×64 × 64×16` and six use the rectangle above. Compute only measures the continuous-input INT32 core. Job columns measure [BUSY](tb/tb_matrix_processor.sv) with minimum-latency AXI responses, excluding host setup and polling. Packing adds 16 formatting clocks and saves 12 write beats for a single tile.
 
-Exact splits INT8 A into two signed digits. Direct reconstructs one approximate product. Its worst absolute error over all 4,096 signed W4A8 pairs is 3, so the INT32 dot-product error is at most `3 × K` before output conversion.
+[Generic cells](https://github.com/advaitSurajVedant/matrixcompute/actions/runs/50900038809/job/157117866899) cover the multiply core alone in Yosys. Standard multiplication leads on this workload in both cycles and generic cell count. FPGA LUTs, DSP use and clock speed need a routed build.
+
+### Where time still goes
+
+The direct-log rectangle fell from [867 clocks](https://github.com/advaitSurajVedant/matrixcompute/actions/runs/50898442254/job/157112407152) to [496](https://github.com/advaitSurajVedant/matrixcompute/actions/runs/50900038809/job/157117866988) with 64 extra read clocks and 96 extra write-response clocks. The array issued for 210 clocks with no operand or output stalls. The 224-clock difference from ideal memory is two read delays (initial fill and final readback) plus the last write delay. Extra FIFO slots cannot hide these endpoints.
+
+- **Small M.** A single row uses 6.25% of the array. For K=N=16, one row and 16 rows both take 53 clocks.
+- **Slow writes.** For one K=64 tile with three idle clocks between write beats, INT8 takes 114 clocks versus 146 for INT32. With ideal writes INT32 wins by four clocks.
+- **Accuracy.** Exact log splits INT8 into two signed digits. Direct log changes 934 of 4,096 signed W4A8 products. Its worst absolute dot-product error before packing is `3 × K`. Cancellation can turn an exact zero into 64 at K=192. Use [the golden model](BUILD.md#golden-model) to separate arithmetic error from packing or DMA errors.

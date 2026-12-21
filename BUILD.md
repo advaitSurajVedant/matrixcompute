@@ -1,17 +1,57 @@
-# CPU interface and build
+# Software, hardware interface and build
 
-Jump to the [source file map](#source-file-map).
+[Run a layer](#running-a-linear-layer) · [Registers](#submit-one-job) · [Buffers](#host-buffers) · [Tests](#verification-and-synthesis) · [AWS F2](#aws-f2) · [File map](#source-file-map)
 
 ## Running a linear layer
 
-One command multiplies M token rows of width K by weights with N output channels.
+The application sends **one command per matrix product** with `A[M,K] × B[K,N] → C[M,N]`. The FPGA walks every tile. The CPU never sends individual multiply instructions.
 
-1. **Prepare** signed INT8 activations `A[M,K]` and INT4 weights `B[K,N]`. Transpose weights stored as `[N,K]` first. [matrix.prepare](host/matrix.py) validates and tiles quantized integers.
-2. **Map** the padded lengths from `matrix.buffer_sizes`. The application owns DMA mapping and synchronization. In the [F2 demo](fpga/aws/demo.py), `open_card` attaches BAR0 and maps one page. Copy via CPU address `va` and submit device addresses based on `pa`.
-3. **Run** with `matrix.submit` using register callbacks `read32` and `write32`. Keep the handle and mappings live through `matrix.wait`. Follow the [buffer lifetime rules](#submit-one-job) on timeout or fault.
-4. **Check** the result after synchronizing C. Reshape the flat list from `matrix.unpack_output` to `[M,N]`. Compare with [golden.matmul](#golden-model) using matching core, widths, output mode and shift. Apply scales, bias and activation in software.
+| Software layer | What it owns |
+| --- | --- |
+| Inference application | Quantize M token rows of width K and N weight vectors. Transpose weights from `[N,K]` to `[K,N]` before packing. Apply scales, bias and activation after the product. |
+| [host/matrix.py](host/matrix.py) | Validate signed inputs, pad and pack bytes, program registers, poll status and crop C to a flat row-major list. |
+| Platform adapter, e.g. [fpga/aws/demo.py](fpga/aws/demo.py) | Map DMA buffers, copy data, handle coherency and provide ordered `read32(offset)` and `write32(offset, value)` callbacks. |
+| [host/golden.py](host/golden.py) | Independently compute the expected rows for verification. It can run without a card. |
 
-Start with `wide=True` for INT32 sums. Set it explicitly for sizing, submission, unpacking and verification. The host helpers default to packed output while the reference defaults to INT32.
+```mermaid
+sequenceDiagram
+    participant App as Application
+    participant Host as host/matrix.py
+    participant Mem as DMA buffers
+    participant FPGA as matrix_processor.sv
+    App->>Host: prepare(A, B) and buffer_sizes
+    Host-->>App: Packed bytes and padded lengths
+    App->>Mem: Map A, B, C and publish inputs
+    App->>Host: submit with device addresses, M, N, K and flags
+    Host->>FPGA: Check STATUS and FORMAT, write settings, START
+    App->>Host: wait
+    FPGA->>Mem: Read A and B, write C as tiles finish
+    FPGA->>Mem: Read back the last 64 bytes
+    FPGA-->>Host: DONE observed by polling
+    Host-->>App: Success
+    App->>Mem: Synchronize and read C
+    App->>Host: unpack_output
+    Host-->>App: M times N signed values
+```
+
+**Try it without hardware** from the repository root. `make host` runs these examples and the Python unit tests. `make demo` runs the same numbers through RTL.
+
+```pycon
+>>> from host import matrix, golden
+>>> a = [[1, -2, 3], [4, -5, 6]]
+>>> b = [[1, -2], [3, 4], [5, -6]]
+>>> job = matrix.prepare(a, b)
+>>> sizes = matrix.buffer_sizes(job.m, job.n, job.k, wide=True)
+>>> sizes
+(256, 128, 1024)
+>>> golden.matmul(a, b, core="exact", wide=True)
+[[10, -28], [19, -64]]
+
+```
+
+Use `wide=True` for INT32 throughout sizing, submission, unpacking and checking. The host helpers default to packed output while the reference defaults to INT32. With zero-centered quantization and one scale per input, multiply wide results by `scale_a * scale_b` to recover real units. For per-channel weights use `scale_b[j]` for column j.
+
+**Reuse across calls.** Pack and map constant weights once. The hardware still fetches B on each job. A packed C can serve as the next A after DONE when dimensions, scale and element width match and no intermediate operation is needed. Alternate two disjoint buffers for successive outputs.
 
 ## Choose a build
 
@@ -27,13 +67,13 @@ Start with `wide=True` for INT32 sums. Set it explicitly for sizing, submission,
 | `MAX_READ_OUTSTANDING` | Tagged reads in flight | 16 |
 | `MAX_WRITE_OUTSTANDING` | Bursts in flight across C tiles | 24 |
 
-All queue depths and outstanding limits are positive build-time integers. They do not change the host interface. Eight pairs normally generate 16 read bursts. One wide tile normally generates four write bursts.
+Eight W4A8 pairs normally generate 16 read bursts. Six wide tiles generate 24 writes when aligned. For F2, use a distinct ID for each live read and [keep outstanding reads at or below 32](https://awsdocs-fpga-f2.readthedocs-hosted.com/latest/hdk/docs/AWS-Shell-ERRATA.html). Software can change M, N, K, output flags and buffer addresses for each job.
 
 INT8 gives activations more range. INT4 halves weight storage relative to INT8. The CPU provides quantized integers with zero represented by zero. No scale, zero-point correction, bias or activation is applied by the array.
 
 ## Submit one job
 
-1. Pack A and B and reserve C in device-visible memory. Keep all three mapped and A/B unchanged until completion. Each base must be 64-byte aligned. C must be readable, writable and disjoint from both inputs.
+1. Pack A and B and reserve C in device-visible memory. Keep all three mapped and A/B unchanged until completion. Each base must be 64-byte aligned. Pass device-visible byte addresses. A CPU pointer alone is insufficient. C must be readable, writable and disjoint from both inputs.
 2. Check STATUS and FORMAT. While idle, write the addresses, dimensions and FLAGS, then write 1 to CONTROL.
 3. Poll STATUS until DONE or ERROR. On success, synchronize C for CPU access, unpack and crop. A timeout does not cancel DMA. On fault, discard C. The controller drains active AXI transactions before reporting a DMA error, but a failed job has no guaranteed final readback. Ensure posted writes have cleared before releasing memory. Reset only when idle or together with the bus.
 
@@ -46,48 +86,58 @@ INT8 gives activations more range. INT4 halves weight storage relative to INT8. 
 | `0x2C` | FLAGS | Bit 0 selects INT32. Otherwise bits 5–1 select a right shift of 0–31, rounded to nearest with ties away from zero, then saturated to A's width. |
 | `0x30` | FORMAT | Bytes low to high are A bits, 16, B bits and core ID. |
 
-Writes while busy return SLVERR. Faults are 1 missing core, 2 zero dimension, 3 alignment, 4 range or overlap, 5 read or fence, 6 write and 7 unsafe K. The maximum safe K is `2147483647 >> (A_BITS + B_BITS - 2)`, or 2,097,151 for W4A8.
+Writes while busy return SLVERR. Faults are 1 missing core, 2 zero dimension, 3 alignment, 4 range or overlap, 5 read or fence, 6 write and 7 unsafe K. The hardware accepts K up to `2147483647 >> (A_BITS + B_BITS - 2)`, or 2,097,151 for W4A8. M and N can each reach 4,294,967,295 individually if all padded ranges fit in the address space and available memory.
 
 ### Host buffers
 
 Both tiles and their elements are row-major. Pad to 16×16 tiles with zero. The first INT4 value occupies the low nibble. INT32 uses little-endian words. Output padding is zero. For an R×S matrix reserve `ceil(R/16) × ceil(S/16) × 32 × bits` bytes.
 
-[Python helpers](host/matrix.py) now default to A8/B4. For other builds set `a_bits` and `b_bits` in `prepare`, `bits` and `b_bits` in `buffer_sizes` and `submit`, and `bits` in `unpack_output`. This packing example runs without a card.
+For different widths, pass `a_bits` and `b_bits` to `prepare`, `bits` and `b_bits` to `buffer_sizes` and `submit`, and `bits` to `unpack_output`. The core is selected by the bitstream. `submit` checks the operand widths and tile size.
+
+The [F2 demo](fpga/aws/demo.py) maps one 4 KiB page. Its CPU base is `va` and its DMA base is `pa`. For the example above, A starts at offset 0, B at 256 and C at 384. The page holds 1,408 bytes of payload. For this example on a coherent host, `open_card` provides `read32`, `write32`, `va` and `pa`. This excerpt assumes successful completion. Keep the mapping alive on timeout.
 
 ```python
-from host import matrix
+import ctypes as ct
 
-job = matrix.prepare([[1, -2, 3], [4, -5, 6]], [[1, -2], [3, 4], [5, -6]])
-sizes = matrix.buffer_sizes(job.m, job.n, job.k, wide=True)
-assert sizes == (256, 128, 1024)
-```
-
-Copy `job.a` and `job.b` into the mapped buffers before submission. The [F2 client](fpga/aws/demo.py) supplies the register callbacks, DMA addresses and output bytes used below.
-
-```python
-matrix.submit(read32, write32, addr_a, addr_b, addr_c, job.m, job.n, job.k, wide=True)
+sa, sb, sc = sizes
+ct.memmove(va, job.a + job.b, sa + sb)
+core = ("exact", "direct", "standard")[read32(matrix.FORMAT) >> 24]
+matrix.submit(read32, write32, pa, pa + sa, pa + sa + sb, job.m, job.n, job.k, wide=True)
 matrix.wait(read32)
-# Read the completed C buffer into c_bytes here.
-values = matrix.unpack_output(c_bytes, job.m, job.n, wide=True)
-assert values == [10, -28, 19, -64]
+c_bytes = ct.string_at(va + sa + sb, sc)
+flat = matrix.unpack_output(c_bytes, job.m, job.n, wide=True)
+rows = [flat[i:i+job.n] for i in range(0, len(flat), job.n)]
+assert rows == golden.matmul(a, b, core=core, wide=True)
 ```
 
 ## Golden model
 
 [golden.matmul](host/golden.py) operates on signed rows without tiling, DMA or timing. Its default is the INT32 mathematical result. Pass `wide=False, shift=4` for a packed result. Both `standard` and `exact` must match ordinary multiplication. `direct` must match its rounded log arithmetic, and the benchmark separately measures its error against ordinary multiplication.
 
-```python
-from host import golden
+```pycon
+>>> golden.matmul([[35, -35, -35]], [[6], [3], [3]])
+[[0]]
+>>> golden.matmul([[35, -35, -35]], [[6], [3], [3]], core="direct")
+[[1]]
 
-assert golden.matmul([[35, -35, -35]], [[6], [3], [3]]) == [[0]]
-assert golden.matmul([[35, -35, -35]], [[6], [3], [3]], core="direct") == [[1]]
 ```
 
 [Replay](tb/tb_matrix_replay.sv) drives the processor ports with [host-packed jobs](bench/replay.py), then checks every 64-byte output beat including padding. It makes no assumptions about the number of pipeline stages. The model places each 16 KiB region above 4 GiB, starting 64 bytes before a page boundary to exercise burst splits. The [processor bench](tb/processor_memory.svh) separately checks stalls, transaction limits, fence ordering and recovery after injected errors.
 
 ## Verification and synthesis
 
-Run `make diagnose` to compare W4A8 jobs, or `make diagnose GROUP=outputs` for one sweep. `make accuracy` checks scalar and dot-product errors with Python. `make storage` measures generic cells before FPGA mapping. Each writes CSV under `build/diagnostics/`.
+Run `make diagnose JOBS=3` for the W4A8 sweeps or `make diagnose GROUP=writes` for one group. Use `JOBS=1` to serialize. `make accuracy` checks signed products, cancellation, clipping and long reductions in Python. `make storage` counts generic cells before FPGA mapping. Results land in `build/diagnostics/*.csv` and the CI artifact `processor-diagnostics`.
+
+| Group | Question it isolates |
+| --- | --- |
+| `core`, `rows` | How much do the arithmetic path and physical row count change job time? |
+| `edge_m`, `edge_n`, `edge_k`, `reuse` | Which shapes waste lanes or fetch the same bytes again? |
+| `page` | Does a 4 KiB split add exactly one burst without changing the result? |
+| `read_delay`, `write_delay`, `read_gap`, `write_gap`, `mixed` | Is the bottleneck response latency or spacing between data beats? |
+| `inputs`, `reads`, `outputs`, `writes`, `overlap` | Do more slots or more in-flight requests remove stalls? |
+| `pack`, `pack_slow`, `pack_many` | When do fewer writes repay 16 clocks of conversion? |
+
+The diagnostic table reports BUSY clocks. **In** combines missed input handoffs within and between C tiles. **Out** counts clocks a completed result waits for space. **Overlap** counts write beats during issue. **Lane%** measures useful spatial lanes per issue. **Reread bytes** counts duplicate input bytes across both operands. CSV `tail` runs from the last capture through completion. Counts can overlap.
 
 Run from the repository root with Python 3.9+, Make, Icarus and Yosys.
 
@@ -110,7 +160,7 @@ vivado -mode batch -source fpga/compare.tcl -tclargs exact 16 4.0
 `make profile` uses W4A8. `READ_DELAY` and `WRITE_DELAY` add clocks beyond the minimum one-cycle response after AR or after both AW and the last W. Each burst waits independently. These synthetic delays are adjustable and do not model a specific PCIe link.
 
 - `busy` includes the final readback. `reads` and `writes` count 64-byte beats. `peak_ar` and `peak_aw` count outstanding bursts.
-- `issue` counts array issue clocks, including padded lanes. `input_wait` counts missed pair handoffs within a tile. `output_wait` counts completed results blocked by a full result FIFO. `write_issue_overlap` counts W handshakes during issue.
+- `issue` counts array issue clocks, including padded lanes. `input_wait` excludes initial fill and tile boundaries. `handoffs` counts simultaneous result and next-pair transfers. `peak_input` includes slots still filling.
 - `TRACE=1` prints [cycle-by-cycle handshakes](docs/diagrams/command.svg). `pair` and `capture` mark core input and output acceptance. `release` marks the last accepted address and data for intermediate tiles and the last successful write response for the final tile.
 
 The CSV in `build/bench/` reports tile-interface clocks and relative Frobenius error against integer math. Generic cells and combinational levels are estimates. Use the same Liberty library for ASIC cell area, or compare routed Vivado utilization and timing in `build/vivado/`. To change the time limits, set `SIM_TIMEOUT` or `SYNTH_TIMEOUT` in seconds.
@@ -131,7 +181,7 @@ Create and load the AFI using the [AWS build flow](https://github.com/aws/aws-fp
 sudo python3 -m fpga.aws.demo --slot 0
 ```
 
-The demo writes addresses and dimensions through OCL BAR0. PCIM reads A and B and writes C in one pinned 4 KiB host page. Expect `[[10, -28], [19, -64]]`. Keep the process and mapping alive through completion. Larger jobs require appropriate DMA mappings. The demo assumes normal completion. Its reset wiring does not drain active requests on a function-level reset.
+The demo writes addresses and dimensions through OCL BAR0. PCIM reads A and B and writes C in one pinned 4 KiB host page. Expect `[[10, -28], [19, -64]]`. Keep the process and mapping alive through completion. Larger jobs require appropriate DMA mappings. The demo retries polling timeouts, but an unhandled DMA fault can unwind the mapping without a successful fence. Use platform-specific recovery before freeing memory in production. Function-level reset does not drain active requests.
 
 ## Source file map
 
@@ -146,8 +196,8 @@ Follow the [top-level diagram](docs/diagrams/architecture.svg) from START to wri
 | [matrix_descriptor.sv](rtl/processor/matrix_descriptor.sv) | Checks dimensions and address ranges, then derives padded tile counts and strides. |
 | [matrix_address.sv](rtl/processor/matrix_address.sv) | Walks C tiles in row order and computes A, B and C addresses for each K block. |
 | [matrix_scheduler.sv](rtl/processor/matrix_scheduler.sv) | Reserves a slot on A and advances the address generator on B. |
-| [matrix_read_dma.sv](rtl/processor/matrix_read_dma.sv) | Splits reads at page boundaries and checks each returned burst against its requested length. |
-| [matrix_input_fifo.sv](rtl/processor/matrix_input_fifo.sv) | Reserves space before a read and presents a tagged pair only after both tiles arrive. |
+| [matrix_read_dma.sv](rtl/processor/matrix_read_dma.sv) | Splits reads at pages and maps each live ID to its FIFO slot, next bank and expected end. |
+| [matrix_input_fifo.sv](rtl/processor/matrix_input_fifo.sv) | Counts returned beats per slot and releases complete pairs to the core in request order. |
 | [matrix_dispatch.sv](rtl/processor/matrix_dispatch.sv) | Saves the destination and edge sizes, holding off result acceptance when the output is full. |
 | [matrix_multiply.sv](rtl/processor/matrix_multiply.sv) | Accepts successive K blocks for one C tile and connects the four compute stages below. |
 | [matrix_output_fifo.sv](rtl/processor/matrix_output_fifo.sv) | Zeros padded lanes and holds each tile until its payload is accepted. |
@@ -179,13 +229,13 @@ Inside [matrix_multiply.sv](rtl/processor/matrix_multiply.sv), the [four stages]
 
 ### Benchmarks and tests
 
-- [diagnose.py](bench/diagnose.py) varies one processor setting at a time. [accuracy.py](bench/accuracy.py) checks numerical edge cases. [storage.py](bench/storage.py) counts generic gates for queue and control blocks.
+- [diagnose.py](bench/diagnose.py) varies one processor setting at a time. [accuracy.py](bench/accuracy.py) checks numerical edge cases. [storage.py](bench/storage.py) counts flip-flops and logic for queues, scheduling and DMA.
 - [compare.py](bench/compare.py) compares cores on identical inputs. [reference.py](bench/reference.py) generates and scores tiles. [measure.py](bench/measure.py) runs Icarus and Yosys. [tb_benchmark.sv](bench/tb_benchmark.sv) counts clocks without DMA stalls.
 - [pipeline.py](bench/pipeline.py) estimates throughput bounds and FIFO coverage analytically.
 - [replay.py](bench/replay.py) creates host jobs and compares all output bytes. [tb_matrix_replay.sv](tb/tb_matrix_replay.sv) runs them through AXI with page splits.
 - [tb_matrix_processor.sv](tb/tb_matrix_processor.sv) submits and checks entire jobs. [processor_memory.svh](tb/processor_memory.svh) models AXI delays and faults and records timing.
 - [tb_matrix_regs.sv](tb/tb_matrix_regs.sv) tests register handshakes and locking. [tb_matrix_array.sv](tb/tb_matrix_array.sv) sweeps signed products and checks tag timing.
-- [test_matrix.py](host/test_matrix.py) checks packing and command handling. [test_golden.py](host/test_golden.py) checks the arithmetic reference.
+- [test_matrix.py](host/test_matrix.py) checks packing, command handling and the F2 client with emulated registers and a memory page. [test_golden.py](host/test_golden.py) checks the arithmetic reference.
 
 <details>
 <summary>Tile-level UVM files</summary>
@@ -201,5 +251,5 @@ Inside [matrix_multiply.sv](rtl/processor/matrix_multiply.sv), the [four stages]
 ### Build tools
 
 - [Makefile](Makefile) exposes targets and build parameters. [run.py](run.py) selects sources and invokes the simulators and synthesis tools.
-- [gen_log_tables.py](scripts/gen_log_tables.py) generates or checks the ROMs. [check_diagrams.py](scripts/check_diagrams.py) checks diagram filenames and module coverage.
+- [gen_log_tables.py](scripts/gen_log_tables.py) generates or checks the ROMs. [check_diagrams.py](scripts/check_diagrams.py) checks local documentation links, diagram filenames and module coverage.
 - [setup-msys2.cmd](scripts/setup-msys2.cmd) installs Icarus and Yosys on Windows. [rtl.yml](.github/workflows/rtl.yml) defines the GitHub Actions regressions.

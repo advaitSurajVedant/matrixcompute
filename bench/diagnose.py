@@ -149,7 +149,7 @@ def report(rows, path):
         writer = csv.DictWriter(out, fieldnames=rows[0].keys())
         writer.writeheader()
         writer.writerows(rows)
-    print("Group        Changed setting     Busy   In  Out  Overlap   MAC/clk   Lane%  Reread B")
+    print("Group        Changed setting     Busy   In  Out  Overlap   MAC/clk   Lane%  Reread bytes")
     for group in dict.fromkeys(r["group"] for r in rows):
         subset = [r for r in rows if r["group"] == group]
         fields = [k for k in (*asdict(Build()), *asdict(Job())) if len({r[k] for r in subset}) > 1]
@@ -157,7 +157,7 @@ def report(rows, path):
             label = " ".join(f"{k}={r[k]}" for k in fields if len(fields) == 1 or r[k] is not False) or "aligned"
             print(f"{group:12} {label:18} {r['busy']:5} {r['input_wait']+r['between_tiles']:4} "
                   f"{r['output_wait']:4} {r['write_issue_overlap']:8} {r['useful_macs_per_clock']:9.3f} "
-                  f"{r['useful_lane_pct']:7} {r['duplicate_read_bytes']:9}")
+                  f"{r['useful_lane_pct']:7} {r['duplicate_read_bytes']:13}")
     print(f"Wrote {path}")
 
 

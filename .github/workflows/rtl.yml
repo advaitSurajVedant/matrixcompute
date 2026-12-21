@@ -35,7 +35,7 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y iverilog yosys
       - name: Models and host
         run: |
-          python3 -m unittest discover -s host -v
+          make host
           python3 scripts/check_diagrams.py
           python3 run.py model
           python3 bench/pipeline.py --k 64 --gap 128

@@ -93,7 +93,7 @@
 <text x="952" y="799" font-size="22" fill="#64e5cf" font-weight="700" text-anchor="start">matrix_output_fifo.sv</text>
 <text x="952" y="829" font-size="19" fill="#f4f8fe" font-weight="400" text-anchor="start">Capture accepted result</text>
 <text x="952" y="854" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">Mask invalid rows and columns</text>
-<text x="952" y="879" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">The core can start the next tile</text>
+<text x="952" y="879" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">Next pair may enter this clock</text>
 <path d="M386 834H432V788H480" fill="none" stroke="#ffc079" stroke-width="2.6" marker-end="url(#arr2)"/>
 <path d="M432 834V884H480" fill="none" stroke="#ffc079" stroke-width="2.6" marker-end="url(#arr2)"/>
 <rect x="480" y="753" width="360" height="70" rx="4" fill="#192537" stroke="#88bcff" stroke-width="1.5"/>

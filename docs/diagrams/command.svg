@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1320" height="826" viewBox="0 0 1320 826" role="img" aria-labelledby="title desc">
-<title id="title">Two output tiles in 172 BUSY clocks</title>
-<desc id="desc">Direct log, signed W4A8. All eight input pairs arrive by clock 52. C0 is captured at clock 80. Its 16 write beats overlap C1 issue. The last response triggers a readback before DONE.</desc>
+<title id="title">Two output tiles in 170 BUSY clocks</title>
+<desc id="desc">Direct log, signed W4A8. All eight input pairs arrive by clock 51. C0 is captured at clock 79. Its 16 write beats overlap C1 issue. The last response triggers a readback before DONE.</desc>
 <style>text {font-family:Arial,Helvetica,sans-serif} .mono {font-family:Consolas,monospace}</style>
 <defs>
 <marker id="arr0" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="9" refY="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#88bcff"/></marker>
@@ -12,7 +12,7 @@
 <marker id="arr6" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="9" refY="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#f4f8fe"/></marker>
 </defs>
 <rect x="0" y="0" width="1320" height="826" rx="0" fill="#0e1622" stroke="none" stroke-width="1.5"/>
-<text x="36" y="48" font-size="34" fill="#f4f8fe" font-weight="700" text-anchor="start">Two output tiles in 172 clocks</text>
+<text x="36" y="48" font-size="34" fill="#f4f8fe" font-weight="700" text-anchor="start">Two output tiles in 170 clocks</text>
 <text x="1284" y="44" font-size="18" fill="#88bcff" font-weight="700" text-anchor="end">02   /   TIMING TRACE</text>
 <text x="36" y="82" font-size="20" fill="#b8cadd" font-weight="400" text-anchor="start">Direct log  ·  16 × 64 by 64 × 32  ·  16 physical rows  ·  W4A8 with INT32 output  ·  minimum-latency AXI simulation</text>
 <path d="M36 105H1284" fill="none" stroke="#36485e" stroke-width="1.6"/>
@@ -35,9 +35,9 @@
 <path d="M1067 166V512" fill="none" stroke="#253445" stroke-width="1.1" stroke-dasharray="6 5"/>
 <text x="1187" y="154" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="middle">160</text>
 <path d="M1187 166V512" fill="none" stroke="#253445" stroke-width="1.1" stroke-dasharray="6 5"/>
-<text x="1259" y="154" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="middle">172</text>
-<path d="M1259 166V512" fill="none" stroke="#253445" stroke-width="1.1" stroke-dasharray="6 5"/>
-<rect x="716" y="257" width="96" height="190" rx="2" fill="#2f3344" stroke="none" stroke-width="1.5"/>
+<text x="1247" y="154" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="middle">170</text>
+<path d="M1247 166V512" fill="none" stroke="#253445" stroke-width="1.1" stroke-dasharray="6 5"/>
+<rect x="710" y="257" width="96" height="190" rx="2" fill="#2f3344" stroke="none" stroke-width="1.5"/>
 <text x="30" y="216" font-size="17" fill="#f4f8fe" font-weight="700" text-anchor="start" class="mono">matrix_read_dma</text>
 <path d="M230 244H1262" fill="none" stroke="#233042" stroke-width="1"/>
 <text x="30" y="286" font-size="17" fill="#f4f8fe" font-weight="700" text-anchor="start" class="mono">matrix_array</text>
@@ -48,59 +48,59 @@
 <path d="M230 454H1262" fill="none" stroke="#233042" stroke-width="1"/>
 <text x="30" y="496" font-size="17" fill="#f4f8fe" font-weight="700" text-anchor="start" class="mono">matrix_completion</text>
 <path d="M230 524H1262" fill="none" stroke="#233042" stroke-width="1"/>
-<rect x="254" y="191" width="34" height="38" rx="2" fill="#64e5cf" stroke="none" stroke-width="1.5"/>
-<text x="271" y="216" font-size="16" fill="#0e1622" font-weight="700" text-anchor="middle">1</text>
-<rect x="290" y="191" width="34" height="38" rx="2" fill="#4ab6ae" stroke="none" stroke-width="1.5"/>
-<text x="307" y="216" font-size="16" fill="#0e1622" font-weight="700" text-anchor="middle">2</text>
-<rect x="326" y="191" width="34" height="38" rx="2" fill="#64e5cf" stroke="none" stroke-width="1.5"/>
-<text x="343" y="216" font-size="16" fill="#0e1622" font-weight="700" text-anchor="middle">3</text>
-<rect x="362" y="191" width="34" height="38" rx="2" fill="#4ab6ae" stroke="none" stroke-width="1.5"/>
-<text x="379" y="216" font-size="16" fill="#0e1622" font-weight="700" text-anchor="middle">4</text>
-<rect x="398" y="191" width="34" height="38" rx="2" fill="#64e5cf" stroke="none" stroke-width="1.5"/>
-<text x="415" y="216" font-size="16" fill="#0e1622" font-weight="700" text-anchor="middle">5</text>
-<rect x="434" y="191" width="34" height="38" rx="2" fill="#4ab6ae" stroke="none" stroke-width="1.5"/>
-<text x="451" y="216" font-size="16" fill="#0e1622" font-weight="700" text-anchor="middle">6</text>
-<rect x="470" y="191" width="34" height="38" rx="2" fill="#64e5cf" stroke="none" stroke-width="1.5"/>
-<text x="487" y="216" font-size="16" fill="#0e1622" font-weight="700" text-anchor="middle">7</text>
-<rect x="506" y="191" width="34" height="38" rx="2" fill="#4ab6ae" stroke="none" stroke-width="1.5"/>
-<text x="523" y="216" font-size="16" fill="#0e1622" font-weight="700" text-anchor="middle">8</text>
-<text x="554" y="216" font-size="18" fill="#64e5cf" font-weight="700" text-anchor="start">8 pairs × 6 beats  ·  clocks 5–52</text>
-<rect x="296" y="261" width="384" height="38" rx="2" fill="#ffc079" stroke="none" stroke-width="1.5"/>
-<text x="488" y="286" font-size="17" fill="#0e1622" font-weight="700" text-anchor="middle">C0   ·   12–75</text>
-<rect x="716" y="261" width="384" height="38" rx="2" fill="#ffc079" stroke="none" stroke-width="1.5"/>
-<text x="908" y="286" font-size="17" fill="#0e1622" font-weight="700" text-anchor="middle">C1   ·   82–145</text>
-<rect x="704" y="331" width="6" height="38" rx="2" fill="#88bcff" stroke="none" stroke-width="1.5"/>
-<text x="692" y="356" font-size="18" fill="#88bcff" font-weight="700" text-anchor="end">C0  ·  80</text>
-<rect x="1124" y="331" width="6" height="38" rx="2" fill="#88bcff" stroke="none" stroke-width="1.5"/>
-<text x="1112" y="356" font-size="18" fill="#88bcff" font-weight="700" text-anchor="end">C1  ·  150</text>
-<rect x="716" y="401" width="96" height="38" rx="2" fill="#64e5cf" stroke="none" stroke-width="1.5"/>
-<text x="764" y="426" font-size="17" fill="#0e1622" font-weight="700" text-anchor="middle">C0</text>
-<rect x="1136" y="401" width="96" height="38" rx="2" fill="#64e5cf" stroke="none" stroke-width="1.5"/>
-<text x="1184" y="426" font-size="17" fill="#0e1622" font-weight="700" text-anchor="middle">C1</text>
-<text x="703" y="426" font-size="17" fill="#64e5cf" font-weight="700" text-anchor="end">82–97</text>
-<text x="1123" y="426" font-size="17" fill="#64e5cf" font-weight="700" text-anchor="end">152–167</text>
-<rect x="1232" y="471" width="30" height="38" rx="2" fill="#88bcff" stroke="none" stroke-width="1.5"/>
-<text x="1220" y="496" font-size="18" fill="#88bcff" font-weight="700" text-anchor="end">Last response, readback and DONE   ·   168–172</text>
+<rect x="248" y="191" width="34" height="38" rx="2" fill="#64e5cf" stroke="none" stroke-width="1.5"/>
+<text x="265" y="216" font-size="16" fill="#0e1622" font-weight="700" text-anchor="middle">1</text>
+<rect x="284" y="191" width="34" height="38" rx="2" fill="#4ab6ae" stroke="none" stroke-width="1.5"/>
+<text x="301" y="216" font-size="16" fill="#0e1622" font-weight="700" text-anchor="middle">2</text>
+<rect x="320" y="191" width="34" height="38" rx="2" fill="#64e5cf" stroke="none" stroke-width="1.5"/>
+<text x="337" y="216" font-size="16" fill="#0e1622" font-weight="700" text-anchor="middle">3</text>
+<rect x="356" y="191" width="34" height="38" rx="2" fill="#4ab6ae" stroke="none" stroke-width="1.5"/>
+<text x="373" y="216" font-size="16" fill="#0e1622" font-weight="700" text-anchor="middle">4</text>
+<rect x="392" y="191" width="34" height="38" rx="2" fill="#64e5cf" stroke="none" stroke-width="1.5"/>
+<text x="409" y="216" font-size="16" fill="#0e1622" font-weight="700" text-anchor="middle">5</text>
+<rect x="428" y="191" width="34" height="38" rx="2" fill="#4ab6ae" stroke="none" stroke-width="1.5"/>
+<text x="445" y="216" font-size="16" fill="#0e1622" font-weight="700" text-anchor="middle">6</text>
+<rect x="464" y="191" width="34" height="38" rx="2" fill="#64e5cf" stroke="none" stroke-width="1.5"/>
+<text x="481" y="216" font-size="16" fill="#0e1622" font-weight="700" text-anchor="middle">7</text>
+<rect x="500" y="191" width="34" height="38" rx="2" fill="#4ab6ae" stroke="none" stroke-width="1.5"/>
+<text x="517" y="216" font-size="16" fill="#0e1622" font-weight="700" text-anchor="middle">8</text>
+<text x="554" y="216" font-size="18" fill="#64e5cf" font-weight="700" text-anchor="start">8 pairs × 6 beats  ·  clocks 4–51</text>
+<rect x="290" y="261" width="384" height="38" rx="2" fill="#ffc079" stroke="none" stroke-width="1.5"/>
+<text x="482" y="286" font-size="17" fill="#0e1622" font-weight="700" text-anchor="middle">C0   ·   11–74</text>
+<rect x="704" y="261" width="384" height="38" rx="2" fill="#ffc079" stroke="none" stroke-width="1.5"/>
+<text x="896" y="286" font-size="17" fill="#0e1622" font-weight="700" text-anchor="middle">C1   ·   80–143</text>
+<rect x="698" y="331" width="6" height="38" rx="2" fill="#88bcff" stroke="none" stroke-width="1.5"/>
+<text x="686" y="356" font-size="18" fill="#88bcff" font-weight="700" text-anchor="end">C0  ·  79</text>
+<rect x="1112" y="331" width="6" height="38" rx="2" fill="#88bcff" stroke="none" stroke-width="1.5"/>
+<text x="1100" y="356" font-size="18" fill="#88bcff" font-weight="700" text-anchor="end">C1  ·  148</text>
+<rect x="710" y="401" width="96" height="38" rx="2" fill="#64e5cf" stroke="none" stroke-width="1.5"/>
+<text x="758" y="426" font-size="17" fill="#0e1622" font-weight="700" text-anchor="middle">C0</text>
+<rect x="1124" y="401" width="96" height="38" rx="2" fill="#64e5cf" stroke="none" stroke-width="1.5"/>
+<text x="1172" y="426" font-size="17" fill="#0e1622" font-weight="700" text-anchor="middle">C1</text>
+<text x="697" y="426" font-size="17" fill="#64e5cf" font-weight="700" text-anchor="end">81–96</text>
+<text x="1111" y="426" font-size="17" fill="#64e5cf" font-weight="700" text-anchor="end">150–165</text>
+<rect x="1220" y="471" width="30" height="38" rx="2" fill="#88bcff" stroke="none" stroke-width="1.5"/>
+<text x="1208" y="496" font-size="18" fill="#88bcff" font-weight="700" text-anchor="end">Last response, readback and DONE   ·   166–170</text>
 <path d="M36 543H1284" fill="none" stroke="#36485e" stroke-width="1.6"/>
 <text x="36" y="588" font-size="24" fill="#f4f8fe" font-weight="700" text-anchor="start">Where the time goes</text>
 <rect x="36" y="614" width="393" height="129" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
 <rect x="36" y="614" width="4" height="129" rx="0" fill="#64e5cf" stroke="none" stroke-width="1.5"/>
-<text x="54" y="645" font-size="22" fill="#64e5cf" font-weight="700" text-anchor="start">5–10   /   First pair arrives</text>
+<text x="54" y="645" font-size="22" fill="#64e5cf" font-weight="700" text-anchor="start">4–9   /   First pair arrives</text>
 <text x="54" y="675" font-size="19" fill="#f4f8fe" font-weight="400" text-anchor="start">Four A beats and two B beats.</text>
-<text x="54" y="700" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">The core accepts the pair at 11</text>
-<text x="54" y="725" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">and begins issuing at 12.</text>
+<text x="54" y="700" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">The core accepts the pair at 10</text>
+<text x="54" y="725" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">and begins issuing at 11.</text>
 <rect x="457" y="614" width="406" height="129" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
 <rect x="457" y="614" width="4" height="129" rx="0" fill="#ffc079" stroke="none" stroke-width="1.5"/>
-<text x="475" y="645" font-size="22" fill="#ffc079" font-weight="700" text-anchor="start">82–97   /   Overlap</text>
+<text x="475" y="645" font-size="22" fill="#ffc079" font-weight="700" text-anchor="start">81–96   /   Overlap</text>
 <text x="475" y="675" font-size="19" fill="#f4f8fe" font-weight="400" text-anchor="start">C1 issues during all 16 C0 writes.</text>
-<text x="475" y="700" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">The last C0 response at 98 frees</text>
-<text x="475" y="725" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">its slot for the next result.</text>
+<text x="475" y="700" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">The slot frees at 96. Its last</text>
+<text x="475" y="725" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">response arrives at 97.</text>
 <rect x="891" y="614" width="393" height="129" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
 <rect x="891" y="614" width="4" height="129" rx="0" fill="#88bcff" stroke="none" stroke-width="1.5"/>
-<text x="909" y="645" font-size="22" fill="#88bcff" font-weight="700" text-anchor="start">168–172   /   Completion</text>
-<text x="909" y="675" font-size="19" fill="#f4f8fe" font-weight="400" text-anchor="start">Final write response at 168</text>
-<text x="909" y="700" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">Read request at 170, data at 171</text>
-<text x="909" y="725" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">DONE becomes visible after 172.</text>
+<text x="909" y="645" font-size="22" fill="#88bcff" font-weight="700" text-anchor="start">166–170   /   Completion</text>
+<text x="909" y="675" font-size="19" fill="#f4f8fe" font-weight="400" text-anchor="start">Final write response at 166</text>
+<text x="909" y="700" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">Read request at 168, data at 169</text>
+<text x="909" y="725" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">DONE becomes visible after 170.</text>
 <text x="36" y="788" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">Reproduce with</text>
 <text x="182" y="788" font-size="18" fill="#f4f8fe" font-weight="700" text-anchor="start" class="mono">make profile CORE=direct TRACE=1</text>
 <text x="1284" y="788" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="end">Host setup and polling are excluded.</text>

@@ -1,3 +1,4 @@
+import ctypes as ct
 import struct
 import unittest
 
@@ -128,6 +129,30 @@ class HostInterface(unittest.TestCase):
                 submit(lambda off: status, self.fail, 0, 128, 256, 1, 1, 1)
         with self.assertRaisesRegex(RuntimeError, "format"):
             submit(self.read, self.fail, 0, 256, 512, 1, 1, 1, bits=4)
+
+    def test_f2_demo_uses_device_addresses(self):
+        from fpga.aws import demo
+
+        page = ct.create_string_buffer(demo.PAGE)
+        device = 0x100000000
+        regs = {0x04: 8, 0x30: 0x041008}
+
+        def write(offset, value):
+            regs[offset] = value
+            if offset != 0:
+                return
+            self.assertEqual(value, 1)
+            bases = [regs[i] | (regs[i+4] << 32) for i in (8, 16, 24)]
+            self.assertEqual(bases, [device, device+256, device+384])
+            self.assertEqual([regs[i] for i in (32, 36, 40, 44)], [2, 2, 3, 1])
+            self.assertEqual(page.raw[:3], b"\x01\xfe\x03")
+            self.assertEqual(page.raw[256:280:8], b"\xe1\x43\xa5")
+            struct.pack_into("<ii", page, 384, 10, -28)
+            struct.pack_into("<ii", page, 384+64, 19, -64)
+            regs[0x04] = 10
+
+        demo.run(regs.__getitem__, write, ct.addressof(page), device)
+        self.assertEqual(regs[0x04], 10)
 
     def test_poll(self):
         states = iter((9, 9, 10))

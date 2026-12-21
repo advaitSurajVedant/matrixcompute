@@ -36,7 +36,10 @@ golden-all: $(GOLDEN_RUNS)
 $(GOLDEN_RUNS):
 	$(PYTHON) run.py golden --core $(@:golden-%=%) $(CONFIG) $(DMA)
 
-.PHONY: diagnose accuracy storage
+.PHONY: host diagnose accuracy storage
+host:
+	$(PYTHON) -m unittest discover -s host -v
+	$(PYTHON) -m doctest BUILD.md
 diagnose:
 	$(PYTHON) -m bench.diagnose --jobs $(JOBS) $(if $(GROUP),--group $(GROUP))
 accuracy:

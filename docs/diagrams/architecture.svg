@@ -61,7 +61,7 @@
 <text x="978" y="414" font-size="18" fill="#88bcff" font-weight="700" text-anchor="start" class="mono">matrix_address.sv</text>
 <text x="978" y="443" font-size="17" fill="#f4f8fe" font-weight="400" text-anchor="start">Visit C[i,j] in row order</text>
 <text x="978" y="467" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Walk K blocks in order</text>
-<text x="978" y="491" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Reserve an input slot</text>
+<text x="978" y="491" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Advance on B request</text>
 <path d="M799 383V366H227V383" fill="none" stroke="#88bcff" stroke-width="2.6" marker-end="url(#arr0)" stroke-dasharray="6 5"/>
 <text x="213" y="372" font-size="16" fill="#88bcff" font-weight="700" text-anchor="end">Status</text>
 <path d="M320 444H356" fill="none" stroke="#88bcff" stroke-width="2.6" marker-end="url(#arr0)"/>
@@ -77,13 +77,13 @@
 <rect x="964" y="592" width="268" height="125" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
 <rect x="964" y="592" width="4" height="125" rx="0" fill="#88bcff" stroke="none" stroke-width="1.5"/>
 <text x="978" y="623" font-size="18" fill="#88bcff" font-weight="700" text-anchor="start" class="mono">matrix_scheduler.sv</text>
-<text x="978" y="652" font-size="17" fill="#f4f8fe" font-weight="400" text-anchor="start">Queue A and B addresses</text>
-<text x="978" y="676" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Send A, then B</text>
+<text x="978" y="652" font-size="17" fill="#f4f8fe" font-weight="400" text-anchor="start">Claim a slot on A</text>
+<text x="978" y="676" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Send B to the same slot</text>
 <text x="978" y="700" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Prefetch future pairs</text>
 <rect x="660" y="592" width="268" height="125" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
 <rect x="660" y="592" width="4" height="125" rx="0" fill="#64e5cf" stroke="none" stroke-width="1.5"/>
 <text x="674" y="623" font-size="18" fill="#64e5cf" font-weight="700" text-anchor="start" class="mono">matrix_read_dma.sv</text>
-<text x="674" y="652" font-size="17" fill="#f4f8fe" font-weight="400" text-anchor="start">Issue ordered bursts</text>
+<text x="674" y="652" font-size="17" fill="#f4f8fe" font-weight="400" text-anchor="start">Tag each read burst</text>
 <text x="674" y="676" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">16 reads in flight at most</text>
 <text x="674" y="700" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Receive 64 B per beat</text>
 <rect x="356" y="592" width="268" height="125" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
@@ -95,9 +95,9 @@
 <rect x="52" y="592" width="268" height="125" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
 <rect x="52" y="592" width="4" height="125" rx="0" fill="#ffc079" stroke="none" stroke-width="1.5"/>
 <text x="66" y="623" font-size="18" fill="#ffc079" font-weight="700" text-anchor="start" class="mono">matrix_dispatch.sv</text>
-<text x="66" y="652" font-size="17" fill="#f4f8fe" font-weight="400" text-anchor="start">Check output space</text>
-<text x="66" y="676" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Reserve on first K pair</text>
-<text x="66" y="700" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Keep C address and mask</text>
+<text x="66" y="652" font-size="17" fill="#f4f8fe" font-weight="400" text-anchor="start">Save C tags on first K</text>
+<text x="66" y="676" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Send pairs to the core</text>
+<text x="66" y="700" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Gate result on free space</text>
 <path d="M964 655H928" fill="none" stroke="#88bcff" stroke-width="2.6" marker-end="url(#arr0)"/>
 <path d="M660 655H624" fill="none" stroke="#64e5cf" stroke-width="2.6" marker-end="url(#arr1)"/>
 <path d="M356 655H320" fill="none" stroke="#88bcff" stroke-width="2.6" marker-end="url(#arr0)" stroke-dasharray="6 5"/>
@@ -122,15 +122,15 @@
 <rect x="660" y="800" width="268" height="152" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
 <rect x="660" y="800" width="4" height="152" rx="0" fill="#64e5cf" stroke="none" stroke-width="1.5"/>
 <text x="674" y="831" font-size="18" fill="#64e5cf" font-weight="700" text-anchor="start" class="mono">matrix_output_fifo.sv</text>
-<text x="674" y="860" font-size="17" fill="#f4f8fe" font-weight="400" text-anchor="start">2 × 1 KiB result slots</text>
+<text x="674" y="860" font-size="17" fill="#f4f8fe" font-weight="400" text-anchor="start">1 × 1 KiB result slot</text>
 <text x="674" y="884" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Zero invalid lanes</text>
-<text x="674" y="908" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Hold until last response</text>
+<text x="674" y="908" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Hold through AW and W</text>
 <rect x="964" y="800" width="268" height="152" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
 <rect x="964" y="800" width="4" height="152" rx="0" fill="#64e5cf" stroke="none" stroke-width="1.5"/>
 <text x="978" y="831" font-size="18" fill="#64e5cf" font-weight="700" text-anchor="start" class="mono">matrix_write_dma.sv</text>
-<text x="978" y="860" font-size="17" fill="#f4f8fe" font-weight="400" text-anchor="start">Drain one C tile at a time</text>
+<text x="978" y="860" font-size="17" fill="#f4f8fe" font-weight="400" text-anchor="start">Track replies across tiles</text>
 <text x="978" y="884" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">16 INT32 or 4 INT8 beats</text>
-<text x="978" y="908" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Up to 4 bursts in flight</text>
+<text x="978" y="908" font-size="17" fill="#b8cadd" font-weight="400" text-anchor="start">Up to 24 bursts in flight</text>
 <path d="M603 905H660" fill="none" stroke="#ffc079" stroke-width="2.6" marker-end="url(#arr2)"/>
 <path d="M928 905H964" fill="none" stroke="#64e5cf" stroke-width="2.6" marker-end="url(#arr1)"/>
 <path d="M794 800V735H498 M482 735H302V717" fill="none" stroke="#88bcff" stroke-width="2.6" marker-end="url(#arr0)" stroke-dasharray="6 5"/>

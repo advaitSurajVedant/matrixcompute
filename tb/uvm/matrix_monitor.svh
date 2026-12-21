@@ -60,6 +60,16 @@ class matrix_monitor extends uvm_monitor;
             if (bus.present !== 1'b1 || $isunknown({bus.in_ready, bus.out_valid}))
                 `uvm_fatal("PROTOCOL", "Core missing or handshake unknown")
             flow.sample(bus.in_valid && !bus.in_ready, bus.out_valid && !bus.out_ready);
+            // A new reduction can start on the edge that retires the old C.
+            if (bus.out_valid && !expecting_result)
+                `uvm_fatal("PROTOCOL", "Result asserted outside a completed reduction")
+            if (bus.out_valid && bus.out_ready) begin
+                t = matrix_item::type_id::create("result");
+                t.kind = matrix_item::RESULT;
+                t.c = bus.c_tile;
+                expecting_result = 0;
+                observed.write(t);
+            end
             if (bus.in_valid && bus.in_ready) begin
                 t = matrix_item::type_id::create("pair");
                 t.a = bus.a_tile;
@@ -71,15 +81,6 @@ class matrix_monitor extends uvm_monitor;
                 t.shift = bus.shift;
                 expecting_result = t.last_k;
                 tiles.sample(t.first_k, t.last_k, t.valid_k, t.wide_out, t.shift);
-                observed.write(t);
-            end
-            if (bus.out_valid && !expecting_result)
-                `uvm_fatal("PROTOCOL", "Result asserted outside a completed reduction")
-            if (bus.out_valid && bus.out_ready) begin
-                t = matrix_item::type_id::create("result");
-                t.kind = matrix_item::RESULT;
-                t.c = bus.c_tile;
-                expecting_result = 0;
                 observed.write(t);
             end
         end

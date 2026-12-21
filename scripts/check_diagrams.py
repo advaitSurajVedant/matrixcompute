@@ -27,6 +27,12 @@ def children(filename):
 
 
 def main():
+    for name in ("README.md", "BUILD.md"):
+        doc = (ROOT / name).read_text(encoding="utf-8")
+        for link in re.findall(r"\]\(([^)]+)\)", doc):
+            path = link.split("#", 1)[0]
+            if path and "://" not in path and not (ROOT / path).exists():
+                raise SystemExit(f"{name} links to missing path {path}")
     figures = {p.stem: labels(p) for p in (ROOT / "docs/diagrams").glob("*.svg")}
     top, core = "matrix_processor.sv", "matrix_multiply.sv"
     expected = {top} | children(top) | children(core)
