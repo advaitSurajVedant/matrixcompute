@@ -65,6 +65,20 @@ jobs:
           make golden CORE=${{ matrix.core }} A_BITS=4 B_BITS=4 ROWS=4
           make golden CORE=${{ matrix.core }} A_BITS=4 B_BITS=8 ROWS=2
           make golden CORE=${{ matrix.core }} A_BITS=8 B_BITS=8 ROWS=8
+  dma:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y iverilog
+      - name: Single-entry buffers and non-power-of-two wrapping
+        run: |
+          make golden CORE=standard INPUT_DEPTH=1 OUTPUT_DEPTH=1 MAX_READ_OUTSTANDING=1 MAX_WRITE_OUTSTANDING=1
+          make golden CORE=direct INPUT_DEPTH=3 OUTPUT_DEPTH=3 MAX_READ_OUTSTANDING=5 MAX_WRITE_OUTSTANDING=3
+          make test CORE=standard INPUT_DEPTH=1 OUTPUT_DEPTH=1 MAX_READ_OUTSTANDING=1 MAX_WRITE_OUTSTANDING=1
+          make test CORE=direct INPUT_DEPTH=3 OUTPUT_DEPTH=3 MAX_READ_OUTSTANDING=5 MAX_WRITE_OUTSTANDING=3
   synthesis:
     runs-on: ubuntu-latest
     timeout-minutes: 8

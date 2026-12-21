@@ -5,13 +5,19 @@ A_BITS ?= 8
 B_BITS ?= 4
 ROWS ?= 16
 TOP ?= matrix_processor
+INPUT_DEPTH ?= 8
+OUTPUT_DEPTH ?= 2
+MAX_READ_OUTSTANDING ?= 16
+MAX_WRITE_OUTSTANDING ?= 4
+DMA = --input-depth $(INPUT_DEPTH) --output-depth $(OUTPUT_DEPTH) \
+      --read-limit $(MAX_READ_OUTSTANDING) --write-limit $(MAX_WRITE_OUTSTANDING)
 CONFIG = --a-bits $(A_BITS) --b-bits $(B_BITS) --rows $(ROWS)
 
 .PHONY: test doctor model compile sim demo profile golden synth fpga compare compare-fast uvm
 test doctor model compile sim demo profile golden:
-	$(PYTHON) run.py $@ --core $(CORE) $(CONFIG)
+	$(PYTHON) run.py $@ --core $(CORE) $(CONFIG) $(DMA)
 synth fpga:
-	$(PYTHON) run.py $@ --top $(TOP) --core $(CORE) $(CONFIG)
+	$(PYTHON) run.py $@ --top $(TOP) --core $(CORE) $(CONFIG) $(DMA)
 compare:
 	$(PYTHON) bench/compare.py $(CONFIG) --jobs $(JOBS)
 compare-fast:
@@ -23,4 +29,4 @@ GOLDEN_RUNS = golden-exact golden-direct golden-standard
 .PHONY: golden-all $(GOLDEN_RUNS)
 golden-all: $(GOLDEN_RUNS)
 $(GOLDEN_RUNS):
-	$(PYTHON) run.py golden --core $(@:golden-%=%) $(CONFIG)
+	$(PYTHON) run.py golden --core $(@:golden-%=%) $(CONFIG) $(DMA)

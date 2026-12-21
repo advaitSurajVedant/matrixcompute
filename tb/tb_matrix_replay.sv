@@ -4,7 +4,9 @@
 // Replay host-packed jobs against the public processor ports. The Python
 // golden model checks the resulting memory, independent of DMA or issue order.
 module tb_matrix_replay #(
-    parameter integer A_BITS = 8, B_BITS = 4, CORE = 0, ROWS = 16
+    parameter integer A_BITS = 8, B_BITS = 4, CORE = 0, ROWS = 16,
+    parameter integer INPUT_DEPTH = 8, OUTPUT_DEPTH = 2,
+    parameter integer MAX_READ_OUTSTANDING = 16, MAX_WRITE_OUTSTANDING = 4
 );
     logic clk = 0, rst = 1;
     always #5 clk = !clk;
@@ -24,62 +26,105 @@ module tb_matrix_replay #(
     wire [1:0] m_axi_awburst, m_axi_arburst;
     wire [511:0] m_axi_wdata;
     wire m_axi_awvalid, m_axi_wvalid, m_axi_wlast, m_axi_arvalid, m_axi_rready, m_axi_bready;
-    logic m_axi_bvalid = 0, m_axi_rvalid = 0;
+    logic m_axi_rvalid = 0, m_axi_rlast;
     logic [511:0] m_axi_rdata;
-    logic [15:0] m_axi_bid, m_axi_rid;
+    wire [15:0] m_axi_bid = 0, m_axi_rid = 0;
     wire [1:0] m_axi_bresp = 0, m_axi_rresp = 0;
-    wire m_axi_rlast = 1;
 
-    // Give A, B and C distinct 16 KiB regions above the 32-bit address range.
+    // Start every region one beat before a page boundary to exercise burst splits.
     localparam integer REGION = 256;
-    localparam [63:0] A = 64'h1_0000_0000, B = A + REGION*64, C = B + REGION*64;
+    localparam [63:0] A = 64'h1_0000_0fc0, B = A + REGION*64, C = B + REGION*64;
     logic [511:0] mem [0:3*REGION-1];
     integer a_beats, b_beats, c_beats;
     integer jobs, inputs, outputs;
-    integer job = 0, elapsed = 0;
+    integer job = 0, elapsed = 0, written = 0;
+    logic fenced = 0;
 
-    // One outstanding read and one outstanding write. Accept AW first so
-    // the address remains available even after the master releases it.
-    integer write_index;
-    logic have_address = 0;
-    wire m_axi_arready = !rst && !m_axi_rvalid;
-    wire m_axi_awready = !rst && !have_address && !m_axi_bvalid;
-    wire m_axi_wready = have_address;
+    // Single-ID response order. AR and AW may run ahead of their data channels.
+    // Keep each write slot allocated until its delayed B response is accepted.
+    localparam integer DEPTH = 32;
+    integer ar = 0, r = 0, aw = 0, w = 0, b = 0;
+    integer rd_word [0:DEPTH-1], rd_left [0:DEPTH-1], rd_due [0:DEPTH-1];
+    integer wr_word [0:DEPTH-1], wr_left [0:DEPTH-1], ack_due [0:DEPTH-1];
+
+    wire m_axi_arready = !rst && ar-r < DEPTH && elapsed%5 != 1;
+    wire m_axi_awready = !rst && aw-b < DEPTH && elapsed%7 != 2;
+    wire m_axi_wready = w != aw && elapsed%4 != 0;
+    wire m_axi_bvalid = b != w && elapsed >= ack_due[b%DEPTH];
 
     matrix_processor #(
-        .A_BITS(A_BITS), .B_BITS(B_BITS), .CORE(CORE), .ROWS(ROWS)
+        .A_BITS(A_BITS), .B_BITS(B_BITS), .CORE(CORE), .ROWS(ROWS),
+        .INPUT_DEPTH(INPUT_DEPTH), .OUTPUT_DEPTH(OUTPUT_DEPTH),
+        .MAX_READ_OUTSTANDING(MAX_READ_OUTSTANDING),
+        .MAX_WRITE_OUTSTANDING(MAX_WRITE_OUTSTANDING)
     ) dut (.*);
+
+    task automatic check_burst(input logic is_write, input [63:0] addr, input [15:0] id,
+                               input [7:0] len, input [2:0] size, input [1:0] burst);
+        logic [63:0] last_addr;
+        begin
+            last_addr = addr + 64*len;
+            if (^{addr,id,len,size,burst} === 1'bx ||
+                id != 0 || len > 3 || size != 6 || burst != 1 || addr[5:0] != 0 ||
+                addr[63:12] != last_addr[63:12] || fenced)
+                $fatal(1, "Invalid burst on job %0d at %h len=%0d", job, addr, len);
+            if (is_write) begin
+                if (addr < C || last_addr >= C + 64*c_beats)
+                    $fatal(1, "Write outside C on job %0d at %h", job, addr);
+            end else if (addr >= C) begin
+                if (len != 0 || addr != C + 64*c_beats - 64 || written != c_beats || b != aw)
+                    $fatal(1, "Invalid or premature fence on job %0d", job);
+                fenced = 1;
+            end else if (!((addr >= A && last_addr < A + 64*a_beats) ||
+                           (addr >= B && last_addr < B + 64*b_beats)))
+                $fatal(1, "Read outside inputs on job %0d at %h", job, addr);
+        end
+    endtask
 
     always @(posedge clk) begin
         elapsed <= elapsed + 1;
         if (elapsed > 4_000_000) $fatal(1, "Timeout on job %0d", job);
-        if (m_axi_rready) m_axi_rvalid <= 0;
-        if (m_axi_bready) m_axi_bvalid <= 0;
+
         if (m_axi_arvalid && m_axi_arready) begin
-            if (m_axi_arlen !== 0 || m_axi_arsize !== 3'd6 || m_axi_araddr[5:0] !== 0 ||
-                !((m_axi_araddr >= A && m_axi_araddr < A + 64*a_beats) ||
-                  (m_axi_araddr >= B && m_axi_araddr < B + 64*b_beats) ||
-                  (m_axi_araddr >= C && m_axi_araddr < C + 64*c_beats)))
-                $fatal(1, "Invalid read on job %0d at %h", job, m_axi_araddr);
-            m_axi_rdata <= mem[(m_axi_araddr-A) >> 6];
-            m_axi_rid <= m_axi_arid;
-            m_axi_rvalid <= 1;
+            check_burst(0, m_axi_araddr, m_axi_arid, m_axi_arlen, m_axi_arsize, m_axi_arburst);
+            rd_word[ar%DEPTH] <= (m_axi_araddr-A) >> 6;
+            rd_left[ar%DEPTH] <= m_axi_arlen + 1;
+            rd_due[ar%DEPTH] <= elapsed + 9 + ar%5;
+            ar <= ar + 1;
         end
+
+        if (!m_axi_rvalid || m_axi_rready) begin
+            m_axi_rvalid <= 0;
+            if (r != ar && elapsed >= rd_due[r%DEPTH] && elapsed%6 != 3) begin
+                m_axi_rvalid <= 1;
+                m_axi_rdata <= mem[rd_word[r%DEPTH]];
+                m_axi_rlast <= rd_left[r%DEPTH] == 1;
+                rd_word[r%DEPTH] <= rd_word[r%DEPTH] + 1;
+                rd_left[r%DEPTH] <= rd_left[r%DEPTH] - 1;
+                if (rd_left[r%DEPTH] == 1) r <= r + 1;
+            end
+        end
+
         if (m_axi_awvalid && m_axi_awready) begin
-            if (m_axi_awlen !== 0 || m_axi_awsize !== 3'd6 || m_axi_awaddr[5:0] !== 0 ||
-                m_axi_awaddr < C || m_axi_awaddr >= C + 64*c_beats)
-                $fatal(1, "Invalid write on job %0d at %h", job, m_axi_awaddr);
-            write_index <= (m_axi_awaddr-A) >> 6;
-            m_axi_bid <= m_axi_awid;
-            have_address <= 1;
+            check_burst(1, m_axi_awaddr, m_axi_awid, m_axi_awlen, m_axi_awsize, m_axi_awburst);
+            wr_word[aw%DEPTH] <= (m_axi_awaddr-A) >> 6;
+            wr_left[aw%DEPTH] <= m_axi_awlen + 1;
+            aw <= aw + 1;
         end
         if (m_axi_wvalid && m_axi_wready) begin
-            if (m_axi_wlast !== 1 || m_axi_wstrb !== {64{1'b1}})
-                $fatal(1, "Expected a full write on job %0d", job);
-            mem[write_index] <= m_axi_wdata;
-            have_address <= 0;
-            m_axi_bvalid <= 1;
+            if (m_axi_wlast !== (wr_left[w%DEPTH] == 1) || m_axi_wstrb !== {64{1'b1}} ||
+                ^m_axi_wdata === 1'bx || ^mem[wr_word[w%DEPTH]] !== 1'bx)
+                $fatal(1, "Malformed or duplicate C beat on job %0d", job);
+            mem[wr_word[w%DEPTH]] <= m_axi_wdata;
+            written <= written + 1;
+            wr_word[w%DEPTH] <= wr_word[w%DEPTH] + 1;
+            wr_left[w%DEPTH] <= wr_left[w%DEPTH] - 1;
+            if (m_axi_wlast) begin
+                ack_due[w%DEPTH] <= elapsed + 19 + w%7;
+                w <= w + 1;
+            end
         end
+        if (m_axi_bvalid && m_axi_bready) b <= b + 1;
     end
 
     // Drive on falling edges and sample accepted transfers on rising edges.
@@ -133,6 +178,8 @@ module tb_matrix_replay #(
         integer mt, nt, kt;
         begin
             elapsed = 0;
+            written = 0;
+            fenced = 0;
             job = job + 1;
             mt = (m+15)/16;
             nt = (n+15)/16;
@@ -156,6 +203,8 @@ module tb_matrix_replay #(
             do read_reg(4, status); while (status === 32'h09);
             if (status !== 32'h0a) $fatal(1, "Job %0d returned STATUS=%h", job, status);
 
+            if (!fenced || r != ar || m_axi_rvalid || b != aw)
+                $fatal(1, "Job %0d finished with incomplete DMA", job);
             for (integer i=0; i<c_beats; i=i+1) begin
                 if (^mem[2*REGION+i] === 1'bx) $fatal(1, "Missing C beat %0d on job %0d", i, job);
                 $fdisplay(outputs, "%0128h", mem[2*REGION+i]);

@@ -1,0 +1,152 @@
+wire [74:0] ar_payload = {m_axi_araddr, m_axi_arlen, m_axi_arsize};
+wire [74:0] aw_payload = {m_axi_awaddr, m_axi_awlen, m_axi_awsize};
+logic [74:0] held_ar, held_aw;
+logic [512:0] held_w;
+logic stall_ar, stall_aw, stall_w;
+
+task automatic enqueue_read;
+    integer p, beat, i, j, t, size, offset;
+    logic [63:0] addr;
+    begin
+        p = requested / ((A_BYTES+B_BYTES)/64);
+        beat = requested % ((A_BYTES+B_BYTES)/64);
+        i = p / check_depth / check_cols;
+        j = (p / check_depth) % check_cols;
+        t = p % check_depth;
+        size = m_axi_arlen + 1;
+        if (p == pair_count) begin
+            addr = C + 64*(output_beats-1);
+            if (size != 1 || writes != output_beats || addressed != writes ||
+                b_count != aw_count || beat != 0)
+                $fatal(1, "Premature or repeated fence");
+        end else if (beat < A_BYTES/64) begin
+            addr = A + A_BYTES*(i*check_depth+t) + beat*64;
+            if (beat+size > A_BYTES/64) $fatal(1, "Read spans two operands");
+        end else begin
+            addr = B + B_BYTES*(t*check_cols+j) + (beat-A_BYTES/64)*64;
+            if (beat+size > (A_BYTES+B_BYTES)/64) $fatal(1, "Read spans two operands");
+        end
+        if (p > pair_count || requested+size > 512 || m_axi_araddr !== addr ||
+            m_axi_arlen > 3 || addr[11:0]+size*64 > 4096 ||
+            {m_axi_arid,m_axi_arsize,m_axi_arburst} !== {16'd0,3'd6,2'b01})
+            $fatal(1, "Bad AR at %h, expected %h", m_axi_araddr, addr);
+        for (offset=0; offset<size; offset=offset+1) begin
+            read_addr[requested] = addr + offset*64;
+            read_last[requested] = offset == size-1;
+            requested = requested + 1;
+        end
+        inflight = inflight + 1;
+        if (inflight > peak_reads) peak_reads = inflight;
+    end
+endtask
+
+task automatic enqueue_write;
+    integer offset, size;
+    begin
+        size = m_axi_awlen+1;
+        if (m_axi_awaddr !== C+64*addressed || size > 4 ||
+            addressed+size > output_beats || m_axi_awaddr[11:0]+64*size > 4096 ||
+            {m_axi_awid,m_axi_awsize,m_axi_awburst} !== {16'd0,3'd6,2'b01})
+            $fatal(1, "Bad AW at %h, expected %h", m_axi_awaddr, C+addressed*64);
+        for (offset=0; offset<size; offset=offset+1) begin
+            expected_last[addressed] = offset == size-1;
+            addressed = addressed+1;
+        end
+        aw_count = aw_count+1;
+        if (aw_count-b_count > peak_writes) peak_writes = aw_count-b_count;
+    end
+endtask
+
+task automatic consume_write;
+    begin
+        if (writes >= output_beats || m_axi_wstrb !== {64{1'b1}} ||
+            m_axi_wdata !== expected_out[writes])
+            $fatal(1, "Incorrect C beat %0d", writes);
+        if (demo && writes < 2) begin
+            demo_c[writes*2]   = m_axi_wdata[31:0];
+            demo_c[writes*2+1] = m_axi_wdata[63:32];
+        end
+        if (dut.multiply.issue) overlap = overlap + 1;
+        write_last[writes] = m_axi_wlast;
+        writes = writes+1;
+        if (m_axi_wlast) w_count = w_count+1;
+    end
+endtask
+
+// +profile accepts all transfers at minimum latency. Other runs stagger each
+// channel and hold responses, including the first B, to exercise queue limits.
+assign m_axi_arready = !rst && (profile || cycles%5 > 1);
+assign m_axi_awready = !rst && (profile || cycles%7 > 3);
+assign m_axi_wready  = !rst && (profile || cycles%4 != 1);
+
+wire hold_for_second = fail_write == 0 && output_beats == 16 &&
+                       MAX_WRITE_OUTSTANDING > 1 && b_count == 0;
+
+always @(posedge clk) begin : memory
+    if (rst || dut.start) begin
+        requested = 0; addressed = 0; reads = 0; writes = 0;
+        aw_count = 0; w_count = 0; b_count = 0; checked_w = 0;
+        inflight = 0; peak_reads = 0; peak_writes = 0;
+        busy_clocks = 0; issue_clocks = 0; first_result = 0;
+        starved = 0; overlap = 0;
+        stall_ar = 0; stall_aw = 0; stall_w = 0;
+        m_axi_rvalid <= 0;
+        m_axi_bvalid <= 0;
+    end else begin
+        if (stall_ar && (!m_axi_arvalid || ar_payload !== held_ar)) $fatal(1, "AR changed while stalled");
+        if (stall_aw && (!m_axi_awvalid || aw_payload !== held_aw)) $fatal(1, "AW changed while stalled");
+        if (stall_w && (!m_axi_wvalid || {m_axi_wlast,m_axi_wdata} !== held_w)) $fatal(1, "W changed while stalled");
+        stall_ar = m_axi_arvalid && !m_axi_arready;
+        stall_aw = m_axi_awvalid && !m_axi_awready;
+        stall_w = m_axi_wvalid && !m_axi_wready;
+        held_ar = ar_payload;
+        held_aw = aw_payload;
+        held_w = {m_axi_wlast,m_axi_wdata};
+
+        if (m_axi_rvalid && m_axi_rready) begin
+            if (read_last[reads]) inflight = inflight-1;
+            reads = reads+1;
+        end
+        if (m_axi_bvalid && m_axi_bready) b_count = b_count+1;
+        if (m_axi_arvalid && m_axi_arready) enqueue_read();
+        if (m_axi_awvalid && m_axi_awready) enqueue_write();
+        if (m_axi_wvalid && m_axi_wready) consume_write();
+        // Check WLAST even if write data preceded its address.
+        while (checked_w < addressed && checked_w < writes) begin
+            if (write_last[checked_w] !== expected_last[checked_w])
+                $fatal(1, "WLAST mismatch at beat %0d", checked_w);
+            checked_w = checked_w+1;
+        end
+
+        if (!m_axi_rvalid || m_axi_rready) begin
+            m_axi_rvalid <= 0;
+            if (reads < requested && (profile || cycles%5 != 2)) begin
+                m_axi_rvalid <= 1;
+                m_axi_rdata <= read_addr[reads] >= C ? expected_out[output_beats-1] : tag(read_addr[reads]);
+                m_axi_rlast <= read_last[reads] ^ (reads == bad_last);
+                m_axi_rresp <= reads == fail_read ? 2'b10 : 2'b00;
+            end
+        end
+        if (!m_axi_bvalid || m_axi_bready) begin
+            m_axi_bvalid <= 0;
+            if (b_count < aw_count && b_count < w_count &&
+                (hold_for_second ? aw_count >= 2 : profile || cycles%23 == 0)) begin
+                m_axi_bvalid <= 1;
+                m_axi_bresp <= b_count == fail_write ? 2'b10 : 2'b00;
+            end
+        end
+    end
+
+    if (!rst && dut.busy) begin
+        busy_clocks = busy_clocks+1;
+        if (dut.multiply.issue) begin
+            if (issue_clocks == 0) first_issue = busy_clocks;
+            issue_clocks = issue_clocks+1;
+        end
+        if (dut.out_valid && dut.out_ready && first_result == 0)
+            first_result = busy_clocks;
+        // Count only missed K handoffs inside a tile. Exclude initial fill and drain.
+        if (monitor_pairs && dut.in_ready && !dut.in_valid &&
+            accepted < pair_count && accepted % check_depth != 0) starved = starved+1;
+    end
+end

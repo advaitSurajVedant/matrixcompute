@@ -52,8 +52,12 @@ def need(*names):
         raise SystemExit(2)
 
 
-def parameters(args):
-    return dict(A_BITS=args.a_bits, B_BITS=args.b_bits, CORE=CORES[args.core], ROWS=args.rows)
+def parameters(args, processor=False):
+    config = dict(A_BITS=args.a_bits, B_BITS=args.b_bits, CORE=CORES[args.core], ROWS=args.rows)
+    if processor:
+        config.update(INPUT_DEPTH=args.input_depth, OUTPUT_DEPTH=args.output_depth,
+                      MAX_READ_OUTSTANDING=args.read_limit, MAX_WRITE_OUTSTANDING=args.write_limit)
+    return config
 
 
 def simulate(args):
@@ -63,7 +67,7 @@ def simulate(args):
     for name, (top, files) in BENCHES.items():
         if args.bench not in ("all", name):
             continue
-        config = parameters(args)
+        config = parameters(args, name == "processor")
         if name != "processor":
             del config["ROWS"]
         params = [f"-P{top}.{k}={v}" for k, v in config.items()]
@@ -80,7 +84,7 @@ def golden_test(args):
     from bench import replay
 
     need("iverilog", "vvp")
-    config = parameters(args)
+    config = parameters(args, processor=True)
     top = "tb_matrix_replay"
     folder = ROOT / "build" / ("golden_" + "_".join(map(str, config.values())))
     folder.mkdir(exist_ok=True)
@@ -95,7 +99,7 @@ def golden_test(args):
 def synth(args):
     need("yosys")
     top = args.top
-    config = parameters(args)
+    config = parameters(args, top == "matrix_processor")
     tag = "_".join([top, *map(str, config.values()), args.action])
     commands = ["read_verilog -sv " + " ".join(TOPS[top])]
     settings = " ".join(f"-set {k} {v}" for k, v in config.items())
@@ -125,7 +129,13 @@ def main():
     parser.add_argument("--a-bits", type=int, choices=[4, 8], default=8)
     parser.add_argument("--b-bits", type=int, choices=[4, 8], default=4)
     parser.add_argument("--rows", type=int, choices=[1, 2, 4, 8, 16], default=16)
+    parser.add_argument("--input-depth", type=int, default=8)
+    parser.add_argument("--output-depth", type=int, default=2)
+    parser.add_argument("--read-limit", type=int, default=16)
+    parser.add_argument("--write-limit", type=int, default=4)
     args = parser.parse_args()
+    if min(args.input_depth, args.output_depth, args.read_limit, args.write_limit) < 1:
+        parser.error("FIFO depths and transaction limits must be positive")
     if args.action == "doctor":
         for name in ("iverilog", "vvp", "yosys"):
             print(name, shutil.which(name) or "missing")

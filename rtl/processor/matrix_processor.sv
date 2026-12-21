@@ -1,12 +1,13 @@
 `timescale 1ns/1ps
 `default_nettype none
 
-// One CPU command computes A[M,K] x B[K,N]. The register bank holds
-// the descriptor. The scheduler supplies addresses and handshakes while
-// the payload flows directly between DMA, the input FIFO and writeback.
-// CORE, operand widths and physical rows are fixed when the design is built.
+// One CPU command computes A[M,K] x B[K,N]. Fetch, computation and
+// writeback run independently. Each result owns a FIFO slot from its first
+// K pair until the write DMA receives the final response for that tile.
 module matrix_processor #(
-    parameter integer A_BITS = 8, B_BITS = 4, CORE = 0, ROWS = 16
+    parameter integer A_BITS = 8, B_BITS = 4, CORE = 0, ROWS = 16,
+    parameter integer INPUT_DEPTH = 8, OUTPUT_DEPTH = 2,
+    parameter integer MAX_READ_OUTSTANDING = 16, MAX_WRITE_OUTSTANDING = 4
 ) (
     input  wire clk,
     input  wire rst,
@@ -61,29 +62,21 @@ module matrix_processor #(
     input  wire         m_axi_rvalid,
     output wire         m_axi_rready
 );
-    // Command and status. The processor accepts one job at a time.
+    if (INPUT_DEPTH < 1 || OUTPUT_DEPTH < 1 ||
+        MAX_READ_OUTSTANDING < 1 || MAX_WRITE_OUTSTANDING < 1) begin : invalid_buffers
+        initial $fatal(1, "FIFO depths and DMA limits must be positive");
+    end
+
+    // Command and descriptor validation
     wire start, busy, done, core_present, wide_out;
-    wire [3:0] fault;
-    wire [63:0] a_addr, b_addr, c_addr;
+    wire [3:0] fault, descriptor_fault;
+    wire [63:0] a_addr, b_addr, c_addr, a_stride, b_stride;
     wire [31:0] m, n, k;
+    wire [28:0] rows, cols, depth;
     wire [4:0] shift;
-
-    // One 64-byte request and its response. Only the DMA adapter drives AXI.
-    wire req_valid, req_ready, req_write, rsp_valid, rsp_error;
-    wire [63:0] req_addr;
-    wire [511:0] req_wdata, rsp_rdata;
-
-    // Scheduler metadata accompanies each input pair through the FIFO.
-    wire core_rst, space, put_a, put_b, is_first, is_last;
-    wire [3:0] beat;
-    wire [4:0] k_count, valid_rows, valid_cols;
-
-    // Compute handshakes operate on complete tiles, independently of AXI timing.
-    wire in_valid, in_ready, first_k, last_k, out_valid, out_ready;
-    wire [4:0] valid_k;
-    wire [256*A_BITS-1:0] a_tile;
-    wire [256*B_BITS-1:0] b_tile;
-    wire [8191:0] c_tile;
+    wire launch, running, read_enable, fence_valid;
+    wire [63:0] fence_addr;
+    wire job_reset = rst || start;
 
     matrix_regs #(.A_BITS(A_BITS), .B_BITS(B_BITS), .CORE(CORE)) registers (
         .start(start), .busy(busy), .done(done), .fault(fault), .core_present(core_present),
@@ -92,31 +85,80 @@ module matrix_processor #(
         .*  // clk, rst and the external s_axil_* bus
     );
 
-    matrix_scheduler #(.A_BITS(A_BITS), .B_BITS(B_BITS)) scheduler (
-        .clk(clk), .rst(rst), .start(start), .done(done), .fault(fault),
+    matrix_descriptor #(.A_BITS(A_BITS), .B_BITS(B_BITS)) descriptor (
+        .m(m), .n(n), .k(k), .wide_out(wide_out),
         .a_addr(a_addr), .b_addr(b_addr), .c_addr(c_addr),
-        .m(m), .n(n), .k(k), .wide_out(wide_out), .core_rst(core_rst),
-        .req_valid(req_valid), .req_ready(req_ready), .req_write(req_write),
-        .req_addr(req_addr), .rsp_valid(rsp_valid), .rsp_error(rsp_error),
-        .beat(beat), .space(space), .put_a(put_a), .put_b(put_b),
-        .is_first(is_first), .is_last(is_last), .k_count(k_count),
-        .in_valid(in_valid), .out_valid(out_valid), .out_ready(out_ready),
-        .valid_rows(valid_rows), .valid_cols(valid_cols)
+        .rows(rows), .cols(cols), .depth(depth),
+        .a_stride(a_stride), .b_stride(b_stride), .fault(descriptor_fault)
     );
 
-    matrix_axi dma (
-        .req_valid(req_valid), .req_ready(req_ready), .req_write(req_write),
-        .req_addr(req_addr), .req_wdata(req_wdata), .rsp_valid(rsp_valid),
-        .rsp_error(rsp_error), .rsp_rdata(rsp_rdata),
-        .*  // clk, rst and the external m_axi_* bus
+    // A descriptor is queued and a response slot reserved on the same edge.
+    wire address_valid, space, is_first, is_last, final_tile;
+    wire [4:0] k_count, row_count, col_count;
+    wire [63:0] src_a, src_b, dest;
+    wire push = running && address_valid && space;
+
+    matrix_address #(.A_BITS(A_BITS), .B_BITS(B_BITS)) addresses (
+        .clk(clk), .rst(rst), .launch(launch), .advance(push), .wide_out(wide_out),
+        .a_addr(a_addr), .b_addr(b_addr), .c_addr(c_addr), .a_stride(a_stride), .b_stride(b_stride),
+        .rows(rows), .cols(cols), .depth(depth), .m_tail(m[3:0]), .n_tail(n[3:0]), .k_tail(k[3:0]),
+        .valid(address_valid), .src_a(src_a), .src_b(src_b), .dest(dest),
+        .first_k(is_first), .last_k(is_last), .final_tile(final_tile),
+        .valid_k(k_count), .valid_rows(row_count), .valid_cols(col_count)
     );
 
-    matrix_inputs #(.A_BITS(A_BITS), .B_BITS(B_BITS)) inputs_q (
-        .clk(clk), .rst(core_rst), .space(space), .put_a(put_a), .put_b(put_b),
-        .data(rsp_rdata), .beat(beat[1:0]),
-        .is_first(is_first), .is_last(is_last), .k_count(k_count),
-        .in_valid(in_valid), .in_ready(in_ready), .a_tile(a_tile), .b_tile(b_tile),
-        .first_k(first_k), .last_k(last_k), .valid_k(valid_k)
+    wire fetch_valid, req_ready, data_valid, read_idle, read_error;
+    wire [63:0] fetch_addr;
+    wire [2:0] fetch_beats;
+    wire [511:0] data;
+
+    matrix_scheduler #(.A_BITS(A_BITS), .B_BITS(B_BITS), .INPUT_DEPTH(INPUT_DEPTH)) scheduler (
+        .clk(clk), .rst(job_reset), .running(running), .push(push), .src_a(src_a), .src_b(src_b),
+        .valid(fetch_valid), .ready(req_ready), .addr(fetch_addr), .beats(fetch_beats)
+    );
+
+    // The fence uses the read port only after all output tiles are acknowledged.
+    matrix_read_dma #(.MAX_READ_OUTSTANDING(MAX_READ_OUTSTANDING)) read_dma (
+        .clk(clk), .rst(job_reset), .enable(read_enable),
+        .req_valid(fetch_valid || fence_valid), .req_ready(req_ready),
+        .req_addr(fence_valid ? fence_addr : fetch_addr), .req_beats(fence_valid ? 3'd1 : fetch_beats),
+        .data_valid(data_valid), .data(data), .idle(read_idle), .error(read_error),
+        .*  // AXI AR and R
+    );
+
+    // Filled pairs leave in order. Tags carry edge dimensions even when
+    // the address generator has already moved on to a different output tile.
+    wire pair_valid, pop, first_k, last_k, pair_final;
+    wire [4:0] valid_k, pair_rows, pair_cols;
+    wire [63:0] pair_dest;
+    wire [256*A_BITS-1:0] a_tile;
+    wire [256*B_BITS-1:0] b_tile;
+
+    matrix_input_fifo #(.A_BITS(A_BITS), .B_BITS(B_BITS), .INPUT_DEPTH(INPUT_DEPTH)) inputs_q (
+        .clk(clk), .rst(job_reset), .space(space), .push(push), .dest(dest),
+        .is_first(is_first), .is_last(is_last), .final_tile(final_tile),
+        .k_count(k_count), .row_count(row_count), .col_count(col_count),
+        .data_valid(data_valid && running), .data(data),
+        .pair_valid(pair_valid), .pop(pop), .a_tile(a_tile), .b_tile(b_tile),
+        .first_k(first_k), .last_k(last_k), .valid_k(valid_k), .pair_final(pair_final),
+        .pair_rows(pair_rows), .pair_cols(pair_cols), .pair_dest(pair_dest)
+    );
+
+    wire in_valid, in_ready, out_valid, out_ready;
+    wire output_space, capture, result_final;
+    wire [63:0] result_addr;
+    wire [4:0] result_rows, result_cols;
+    wire [8191:0] c_tile;
+    wire core_rst = rst || !running;
+
+    matrix_dispatch dispatch (
+        .clk(clk), .rst(core_rst), .running(running),
+        .pair_valid(pair_valid), .first_k(first_k), .pair_final(pair_final),
+        .pair_dest(pair_dest), .pair_rows(pair_rows), .pair_cols(pair_cols),
+        .pop(pop), .in_valid(in_valid), .in_ready(in_ready),
+        .out_valid(out_valid), .out_ready(out_ready),
+        .output_space(output_space), .capture(capture), .result_final(result_final),
+        .result_addr(result_addr), .result_rows(result_rows), .result_cols(result_cols)
     );
 
     matrix_multiply #(.A_BITS(A_BITS), .B_BITS(B_BITS), .CORE(CORE), .ROWS(ROWS)) multiply (
@@ -127,10 +169,38 @@ module matrix_processor #(
         .out_valid(out_valid), .out_ready(out_ready), .c_tile(c_tile)
     );
 
-    matrix_output #(.ELEM_BITS(A_BITS)) output_buffer (
-        .clk(clk), .capture(out_valid && out_ready), .wide_out(wide_out),
-        .valid_rows(valid_rows), .valid_cols(valid_cols), .c_tile(c_tile),
-        .beat(beat), .data(req_wdata)
+    // A fault stops issue but never resets a live AXI transfer. The head
+    // snapshot stays available until the write engine has drained.
+    wire tile_valid, tile_final, tile_done, write_idle, write_error;
+    wire [63:0] tile_addr;
+    wire [4:0] tile_beats;
+    wire [3:0] beat;
+    wire [511:0] tile_data;
+
+    matrix_output_fifo #(.A_BITS(A_BITS), .OUTPUT_DEPTH(OUTPUT_DEPTH)) outputs_q (
+        .clk(clk), .rst(job_reset), .wide_out(wide_out), .space(output_space),
+        .capture(capture), .result_addr(result_addr), .result_rows(result_rows),
+        .result_cols(result_cols), .result_final(result_final), .c_tile(c_tile),
+        .tile_valid(tile_valid), .tile_final(tile_final), .tile_addr(tile_addr),
+        .tile_beats(tile_beats), .beat(beat), .tile_data(tile_data), .tile_done(tile_done)
+    );
+
+    matrix_write_dma #(.MAX_WRITE_OUTSTANDING(MAX_WRITE_OUTSTANDING)) write_dma (
+        .clk(clk), .rst(job_reset), .enable(running),
+        .tile_valid(tile_valid), .tile_addr(tile_addr), .tile_beats(tile_beats),
+        .tile_data(tile_data), .beat(beat), .tile_done(tile_done),
+        .idle(write_idle), .error(write_error),
+        .*  // AXI AW, W and B
+    );
+
+    matrix_completion completion (
+        .clk(clk), .rst(rst), .start(start), .descriptor_fault(descriptor_fault),
+        .read_idle(read_idle), .write_idle(write_idle),
+        .read_error(read_error), .write_error(write_error),
+        .tile_done(tile_done), .tile_final(tile_final), .tile_addr(tile_addr), .tile_beats(tile_beats),
+        .req_ready(req_ready), .data_valid(data_valid), .launch(launch), .running(running),
+        .fence_valid(fence_valid), .fence_addr(fence_addr), .read_enable(read_enable),
+        .done(done), .fault(fault)
     );
 endmodule
 
