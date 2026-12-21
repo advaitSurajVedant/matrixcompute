@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 950" width="1200" height="950" role="img" aria-labelledby="title desc">
+<title id="title">CPU and matrix processor</title>
+<desc id="desc">The host uses AXI4-Lite for commands and polling. An AXI4 requester fetches A and B into two banks. A replaceable multiplier returns a C tile to the output buffer, which streams it back through the requester. AWS OCL and PCIM connections require a platform wrapper.</desc>
+<style>text { font-family: Arial, Helvetica, sans-serif } .mono { font-family: Consolas, "Liberation Mono", monospace }</style>
+<defs>
+<marker id="arr55ddc7" markerWidth="12" markerHeight="12" refX="11" refY="6" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L12 6 L0 12 Z" fill="#55ddc7"/></marker>
+<marker id="arr86b6ff" markerWidth="12" markerHeight="12" refX="11" refY="6" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L12 6 L0 12 Z" fill="#86b6ff"/></marker>
+<marker id="arrffbf70" markerWidth="12" markerHeight="12" refX="11" refY="6" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L12 6 L0 12 Z" fill="#ffbf70"/></marker>
+<marker id="arrafc0d3" markerWidth="12" markerHeight="12" refX="11" refY="6" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L12 6 L0 12 Z" fill="#afc0d3"/></marker>
+<marker id="arrbca4ff" markerWidth="12" markerHeight="12" refX="11" refY="6" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L12 6 L0 12 Z" fill="#bca4ff"/></marker>
+<marker id="arrf3f6fa" markerWidth="12" markerHeight="12" refX="11" refY="6" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L12 6 L0 12 Z" fill="#f3f6fa"/></marker>
+<marker id="arr8599b4" markerWidth="12" markerHeight="12" refX="11" refY="6" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L12 6 L0 12 Z" fill="#8599b4"/></marker>
+<pattern id="pad" patternUnits="userSpaceOnUse" width="8" height="8"><rect width="8" height="8" fill="#1d2634"/><path d="M-2 2L2 -2 M0 8L8 0 M6 10L10 6" stroke="#47576b" stroke-width="1.2"/></pattern>
+</defs>
+<rect width="100%" height="100%" fill="#10161f"/>
+<text x="36" y="49" text-anchor="start" font-size="31" fill="#f3f6fa" font-weight="700">CPU and matrix processor</text>
+<text x="1164" y="46" text-anchor="end" font-size="16" fill="#afc0d3" font-weight="700" letter-spacing="1.6">MATRIXCOMPUTE   /   01</text>
+<path d="M36 70H1164" fill="none" stroke="#40516a" stroke-width="1" stroke-linejoin="round"/>
+<g id="host">
+<rect x="28" y="93" width="1144" height="194" rx="8" fill="#171f2b" stroke="#40516a" stroke-width="1.25"/>
+<text x="52" y="124" text-anchor="start" font-size="16" fill="#f3f6fa" font-weight="700" letter-spacing="1.6">HOST CPU</text>
+<text x="614" y="124" text-anchor="start" font-size="16" fill="#f3f6fa" font-weight="700" letter-spacing="1.6">DMA-MAPPED HOST MEMORY</text>
+<rect x="52" y="145" width="331" height="115" rx="6" fill="#1d2938" stroke="#40516a" stroke-width="1"/>
+<text x="217" y="179" text-anchor="middle" font-size="23" fill="#86b6ff" font-weight="700" class="mono">host/matrix.py</text>
+<text x="217" y="211" text-anchor="middle" font-size="20" fill="#f3f6fa" font-weight="400">Pack inputs and submit</text>
+<text x="217" y="238" text-anchor="middle" font-size="20" fill="#f3f6fa" font-weight="400">Poll status and unpack C</text>
+<path d="M383 177H614" fill="none" stroke="#55ddc7" stroke-width="2.75" stroke-linejoin="round" marker-end="url(#arr55ddc7)"/>
+<text x="499" y="165" text-anchor="middle" font-size="18" fill="#55ddc7" font-weight="400">Prepare A and B</text>
+<path d="M614 226H383" fill="none" stroke="#55ddc7" stroke-width="2.75" stroke-linejoin="round" marker-end="url(#arr55ddc7)"/>
+<text x="499" y="248" text-anchor="middle" font-size="18" fill="#55ddc7" font-weight="400">Read C after sync</text>
+<rect x="614" y="145" width="534" height="115" rx="6" fill="#132f34" stroke="#337769" stroke-width="1.5"/>
+<text x="703" y="179" text-anchor="middle" font-size="25" fill="#55ddc7" font-weight="700">A</text>
+<text x="703" y="211" text-anchor="middle" font-size="20" fill="#f3f6fa" font-weight="400">Activations</text>
+<text x="703" y="239" text-anchor="middle" font-size="19" fill="#afc0d3" font-weight="400" class="mono">M × K</text>
+<path d="M792 155v95" fill="none" stroke="#337769" stroke-width="1.25" stroke-linejoin="round"/>
+<text x="881" y="179" text-anchor="middle" font-size="25" fill="#55ddc7" font-weight="700">B</text>
+<text x="881" y="211" text-anchor="middle" font-size="20" fill="#f3f6fa" font-weight="400">Weights</text>
+<text x="881" y="239" text-anchor="middle" font-size="19" fill="#afc0d3" font-weight="400" class="mono">K × N</text>
+<path d="M970 155v95" fill="none" stroke="#337769" stroke-width="1.25" stroke-linejoin="round"/>
+<text x="1059" y="179" text-anchor="middle" font-size="25" fill="#55ddc7" font-weight="700">C</text>
+<text x="1059" y="211" text-anchor="middle" font-size="20" fill="#f3f6fa" font-weight="400">Results</text>
+<text x="1059" y="239" text-anchor="middle" font-size="19" fill="#afc0d3" font-weight="400" class="mono">M × N</text>
+</g>
+<g id="platform-boundary">
+<path d="M87 260V411" fill="none" stroke="#86b6ff" stroke-width="3" stroke-linejoin="round" marker-end="url(#arr86b6ff)"/>
+<path d="M333 411V260" fill="none" stroke="#86b6ff" stroke-width="3" stroke-linejoin="round" marker-end="url(#arr86b6ff)"/>
+<text x="210" y="320" text-anchor="middle" font-size="20" fill="#86b6ff" font-weight="700">AXI4-Lite  ·  32 bits</text>
+<text x="210" y="348" text-anchor="middle" font-size="19" fill="#f3f6fa" font-weight="400" class="mono">s_axil_*</text>
+<text x="210" y="375" text-anchor="middle" font-size="17" fill="#afc0d3" font-weight="400">OCL / BAR0</text>
+<path d="M876 260V411" fill="none" stroke="#55ddc7" stroke-width="3" stroke-linejoin="round" marker-end="url(#arr55ddc7)"/>
+<path d="M1119 411V260" fill="none" stroke="#55ddc7" stroke-width="3" stroke-linejoin="round" marker-end="url(#arr55ddc7)"/>
+<text x="998" y="320" text-anchor="middle" font-size="20" fill="#55ddc7" font-weight="700">AXI4  ·  512 bits</text>
+<text x="998" y="348" text-anchor="middle" font-size="19" fill="#f3f6fa" font-weight="400" class="mono">m_axi_*</text>
+<text x="998" y="375" text-anchor="middle" font-size="17" fill="#afc0d3" font-weight="400">PCIM</text>
+<rect x="401" y="307" width="398" height="67" rx="4" fill="#10161f" stroke="#8599b4" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="600" y="334" text-anchor="middle" font-size="20" fill="#f3f6fa" font-weight="600">PCIe via the AWS F2 shell</text>
+<text x="600" y="359" text-anchor="middle" font-size="18" fill="#afc0d3" font-weight="400">Platform wrapper still required</text>
+</g>
+<g id="processor">
+<rect x="42" y="411" width="302" height="134" rx="6" fill="#1d2938" stroke="#40516a" stroke-width="1.5"/>
+<text x="193" y="448" text-anchor="middle" font-size="23" fill="#86b6ff" font-weight="700" class="mono">matrix_regs</text>
+<path d="M60 466h266" fill="none" stroke="#40516a" stroke-width="1.25" stroke-linejoin="round"/>
+<text x="193" y="497" text-anchor="middle" font-size="19" fill="#f3f6fa" font-weight="400">A, B, C addresses</text>
+<text x="193" y="524" text-anchor="middle" font-size="19" fill="#afc0d3" font-weight="400">M, N, K, flags and status</text>
+<rect x="445" y="411" width="310" height="134" rx="6" fill="#1d2938" stroke="#40516a" stroke-width="1.5"/>
+<text x="600" y="448" text-anchor="middle" font-size="23" fill="#86b6ff" font-weight="700" class="mono">matrix_scheduler</text>
+<path d="M463 466h274" fill="none" stroke="#40516a" stroke-width="1.25" stroke-linejoin="round"/>
+<text x="600" y="497" text-anchor="middle" font-size="19" fill="#f3f6fa" font-weight="400">Validate and walk tiles</text>
+<text x="600" y="524" text-anchor="middle" font-size="19" fill="#afc0d3" font-weight="400">Row i, column j, depth p</text>
+<rect x="856" y="411" width="302" height="134" rx="6" fill="#1d2938" stroke="#40516a" stroke-width="1.5"/>
+<text x="1007" y="448" text-anchor="middle" font-size="23" fill="#55ddc7" font-weight="700" class="mono">matrix_axi</text>
+<path d="M874 466h266" fill="none" stroke="#40516a" stroke-width="1.25" stroke-linejoin="round"/>
+<text x="1007" y="497" text-anchor="middle" font-size="19" fill="#f3f6fa" font-weight="400">Issue reads and writes</text>
+<text x="1007" y="524" text-anchor="middle" font-size="19" fill="#afc0d3" font-weight="400">One 64-byte beat in flight</text>
+<rect x="856" y="666" width="302" height="134" rx="6" fill="#1d2938" stroke="#40516a" stroke-width="1.5"/>
+<text x="1007" y="703" text-anchor="middle" font-size="23" fill="#55ddc7" font-weight="700" class="mono">matrix_inputs</text>
+<path d="M874 721h266" fill="none" stroke="#40516a" stroke-width="1.25" stroke-linejoin="round"/>
+<text x="1007" y="752" text-anchor="middle" font-size="19" fill="#f3f6fa" font-weight="400">Two A/B banks</text>
+<text x="1007" y="779" text-anchor="middle" font-size="19" fill="#afc0d3" font-weight="400">Publish each complete pair</text>
+<rect x="445" y="666" width="310" height="134" rx="6" fill="#30271e" stroke="#ac7541" stroke-width="1.5" stroke-dasharray="8 5"/>
+<text x="600" y="703" text-anchor="middle" font-size="23" fill="#ffbf70" font-weight="700" class="mono">matrix_multiply</text>
+<path d="M463 721h274" fill="none" stroke="#ac7541" stroke-width="1.25" stroke-linejoin="round"/>
+<text x="600" y="752" text-anchor="middle" font-size="19" fill="#f3f6fa" font-weight="400">Replaceable pipeline</text>
+<text x="600" y="779" text-anchor="middle" font-size="19" fill="#afc0d3" font-weight="400">Empty in production RTL</text>
+<rect x="42" y="666" width="302" height="134" rx="6" fill="#1d2938" stroke="#40516a" stroke-width="1.5"/>
+<text x="193" y="703" text-anchor="middle" font-size="23" fill="#55ddc7" font-weight="700" class="mono">matrix_output</text>
+<path d="M60 721h266" fill="none" stroke="#40516a" stroke-width="1.25" stroke-linejoin="round"/>
+<text x="193" y="752" text-anchor="middle" font-size="19" fill="#f3f6fa" font-weight="400">Mask edges and pack C</text>
+<text x="193" y="779" text-anchor="middle" font-size="19" fill="#afc0d3" font-weight="400">One tile per result</text>
+<path d="M344 463H445" fill="none" stroke="#86b6ff" stroke-width="2.75" stroke-linejoin="round" marker-end="url(#arr86b6ff)"/>
+<text x="394" y="449" text-anchor="middle" font-size="18" fill="#86b6ff" font-weight="400">Job</text>
+<path d="M445 517H344" fill="none" stroke="#86b6ff" stroke-width="2.75" stroke-linejoin="round" marker-end="url(#arr86b6ff)"/>
+<text x="394" y="504" text-anchor="middle" font-size="17" fill="#86b6ff" font-weight="400">Status</text>
+<path d="M755 463H856" fill="none" stroke="#86b6ff" stroke-width="2.75" stroke-linejoin="round" marker-end="url(#arr86b6ff)"/>
+<text x="805" y="449" text-anchor="middle" font-size="18" fill="#86b6ff" font-weight="400" class="mono">req_*</text>
+<path d="M856 517H755" fill="none" stroke="#86b6ff" stroke-width="2.75" stroke-linejoin="round" marker-end="url(#arr86b6ff)"/>
+<text x="805" y="504" text-anchor="middle" font-size="18" fill="#86b6ff" font-weight="400" class="mono">rsp_*</text>
+<path d="M535 545V666" fill="none" stroke="#86b6ff" stroke-width="2.4" stroke-linejoin="round" marker-end="url(#arr86b6ff)"/>
+<text x="548" y="585" text-anchor="start" font-size="18" fill="#86b6ff" font-weight="400" class="mono">core_rst</text>
+<path d="M732 545V666" fill="none" stroke="#86b6ff" stroke-width="2.4" stroke-linejoin="round" marker-end="url(#arr86b6ff)"/>
+<text x="718" y="643" text-anchor="end" font-size="18" fill="#86b6ff" font-weight="400" class="mono">out_ready</text>
+<path d="M472 666V591H256V545" fill="none" stroke="#ffbf70" stroke-width="2.3" stroke-linejoin="round" marker-end="url(#arrffbf70)" stroke-dasharray="7 5"/>
+<text x="365" y="579" text-anchor="middle" font-size="18" fill="#ffbf70" font-weight="400" class="mono">core_present</text>
+<path d="M970 545V666" fill="none" stroke="#55ddc7" stroke-width="3" stroke-linejoin="round" marker-end="url(#arr55ddc7)"/>
+<text x="982" y="594" text-anchor="start" font-size="18" fill="#55ddc7" font-weight="400" class="mono">rsp_rdata</text>
+<text x="982" y="619" text-anchor="start" font-size="17" fill="#afc0d3" font-weight="400">512 bits</text>
+<path d="M856 713H755" fill="none" stroke="#55ddc7" stroke-width="3" stroke-linejoin="round" marker-end="url(#arr55ddc7)"/>
+<text x="805" y="698" text-anchor="middle" font-size="18" fill="#55ddc7" font-weight="700">A, B</text>
+<path d="M755 770H856" fill="none" stroke="#86b6ff" stroke-width="2.5" stroke-linejoin="round" marker-end="url(#arr86b6ff)"/>
+<text x="805" y="757" text-anchor="middle" font-size="17" fill="#86b6ff" font-weight="400" class="mono">in_ready</text>
+<path d="M445 735H344" fill="none" stroke="#55ddc7" stroke-width="3" stroke-linejoin="round" marker-end="url(#arr55ddc7)"/>
+<text x="394" y="722" text-anchor="middle" font-size="18" fill="#55ddc7" font-weight="700">C tile</text>
+<text x="394" y="758" text-anchor="middle" font-size="16" fill="#55ddc7" font-weight="400" class="mono">out_valid</text>
+<path d="M193 800V845H1180V482H1158" fill="none" stroke="#55ddc7" stroke-width="3" stroke-linejoin="round" marker-end="url(#arr55ddc7)"/>
+<rect x="422" y="827" width="442" height="35" rx="0" fill="#10161f" stroke="none" stroke-width="0"/>
+<text x="643" y="851" text-anchor="middle" font-size="20" fill="#55ddc7" font-weight="600" class="mono">req_wdata  ·  512-bit writeback</text>
+</g>
+<path d="M36 887H1164" fill="none" stroke="#40516a" stroke-width="1" stroke-linejoin="round"/>
+<text x="38" y="925" text-anchor="start" font-size="21" fill="#f3f6fa" font-weight="700" class="mono">matrix_processor</text>
+<rect x="449" y="911" width="12" height="12" rx="1" fill="#86b6ff" stroke="none" stroke-width="0"/>
+<text x="471" y="924" text-anchor="start" font-size="18" fill="#afc0d3" font-weight="500">Control</text>
+<rect x="621" y="911" width="12" height="12" rx="1" fill="#55ddc7" stroke="none" stroke-width="0"/>
+<text x="643" y="924" text-anchor="start" font-size="18" fill="#afc0d3" font-weight="500">Matrix data</text>
+<rect x="820" y="911" width="12" height="12" rx="1" fill="#ffbf70" stroke="none" stroke-width="0"/>
+<text x="842" y="924" text-anchor="start" font-size="18" fill="#afc0d3" font-weight="500">Multiply interface</text>
+</svg>

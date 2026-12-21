@@ -10,6 +10,14 @@ arithmetic pipeline. The empty stage reports `NO_CORE` and blocks DMA.
 Simulation substitutes an echo stage that exercises the complete control
 and memory path. The echo checks data movement only.
 
+[![CPU and FPGA architecture showing AXI4-Lite control, AXI4 memory transfers, tile buffers and the empty multiplication stage](docs/diagrams/architecture.svg)](docs/architecture.md)
+
+**[Follow one command through the processor](docs/architecture.md)** ·
+[CPU sequence](docs/architecture.md#cpu-sequence) ·
+[Tile flow](docs/architecture.md#tile-flow) ·
+[Handshake timing](docs/architecture.md#handshake-timing) ·
+[Scheduler states](docs/architecture.md#scheduler-states)
+
 | File | Responsibility |
 | --- | --- |
 | [matrix_processor.sv](rtl/matrix_processor.sv) | Top level, bus connections and `ELEM_BITS` parameter |

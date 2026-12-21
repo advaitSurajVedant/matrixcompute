@@ -1,5 +1,7 @@
 # Matrix processor interface
 
+[Architecture diagrams](architecture.md) · [CPU sequence](architecture.md#cpu-sequence) · [Scheduler states](architecture.md#scheduler-states)
+
 ## One command per layer
 
 `MATMUL(A_addr, B_addr, C_addr, M, N, K, wide)` describes activations
@@ -20,12 +22,16 @@ on a layer. A batch of one uses the same interface.
 | B | 3×3 | 1,152 |
 | C | 2×3 | 768 |
 
+[See the 18 pairs and their memory traffic](architecture.md#tile-flow).
+
 The same wide C requires 6,144 bytes. To run a following 33-to-12 layer
 with compatible quantization, use the packed C address as the new A
 address and set `M=17, N=12, K=33`. The next output must have its own
 destination. Synchronize memory between jobs.
 
 ## Implement the multiply stage
+
+[View the ready/valid timing for the first C tile](architecture.md#handshake-timing).
 
 Edit [matrix_multiply.sv](../rtl/matrix_multiply.sv). Keep `present` high
 when a working core is installed. All transfers occur on rising clock edges.
