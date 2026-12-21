@@ -4,7 +4,7 @@
 // Single-clock accelerator. AXI4-Lite carries commands. The 512-bit
 // AXI4 requester moves tiles in a flat DMA-visible address space.
 module matrix_processor #(
-    parameter integer ELEM_BITS = 4   // signed 4 or 8 bits per input element
+    parameter integer A_BITS = 8, B_BITS = 4, CORE = 0, ROWS = 16
 ) (
     input  wire clk,
     input  wire rst,
@@ -59,9 +59,6 @@ module matrix_processor #(
     input  wire         m_axi_rvalid,
     output wire         m_axi_rready
 );
-    if (ELEM_BITS != 4 && ELEM_BITS != 8) begin : invalid_format
-        initial $fatal(1, "ELEM_BITS must be 4 or 8");
-    end
     wire start, busy, done, core_present;
     wire [3:0] fault;
     wire [63:0] a_addr, b_addr, c_addr;
@@ -72,16 +69,17 @@ module matrix_processor #(
     wire [511:0] req_wdata, rsp_rdata;
 
     wire core_rst, in_valid, in_ready, first_k, last_k;
-    wire [256*ELEM_BITS-1:0] a_tile, b_tile;
+    wire [256*A_BITS-1:0] a_tile;
+    wire [256*B_BITS-1:0] b_tile;
+    wire [4:0] valid_k, shift;
     wire wide_out;
     wire out_valid, out_ready;
     wire [8191:0] c_tile;
 
-    // All identically named bus and handshake signals connect directly.
-    matrix_regs      #(.ELEM_BITS(ELEM_BITS)) registers (.*);
-    matrix_axi                                dma       (.*);
-    matrix_scheduler #(.ELEM_BITS(ELEM_BITS)) scheduler (.*);
-    matrix_multiply  #(.ELEM_BITS(ELEM_BITS)) multiply (
+    matrix_regs #(.A_BITS(A_BITS), .B_BITS(B_BITS), .CORE(CORE)) registers (.*);
+    matrix_axi dma (.*);
+    matrix_scheduler #(.A_BITS(A_BITS), .B_BITS(B_BITS)) scheduler (.*);
+    matrix_multiply #(.A_BITS(A_BITS), .B_BITS(B_BITS), .CORE(CORE), .ROWS(ROWS)) multiply (
         .rst(core_rst), .present(core_present), .*
     );
 endmodule

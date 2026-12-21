@@ -1,0 +1,96 @@
+`timescale 1ns/1ps
+`default_nettype none
+
+// One ROWS-by-16 outer product per issue. Terms and tags retire in order.
+module matrix_array #(
+    parameter integer A_BITS = 8,
+    parameter integer B_BITS = 4,
+    parameter integer CORE = 0,  // 0 exact log, 1 direct log, 2 integer
+    parameter integer ROWS = 16
+) (
+    input  wire clk, rst, in_valid,
+    input  wire [ROWS*A_BITS-1:0] a_col,
+    input  wire [16*B_BITS-1:0] b_row,
+    input  wire [1:0] part,
+    input  wire [5:0] tag_in,
+    output wire out_valid,
+    output wire [5:0] tag_out,
+    output wire [ROWS*16*32-1:0] terms
+);
+    localparam integer WIDTH = A_BITS + B_BITS;
+    localparam integer STAGES = (CORE == 0) ? 3 : (CORE == 1) ? 4 : 1;
+
+    if (CORE < 0 || CORE > 2 || ROWS < 1 ||
+        (A_BITS != 4 && A_BITS != 8) || (B_BITS != 4 && B_BITS != 8)) begin : invalid
+        initial $fatal(1, "Invalid matrix_array configuration");
+    end
+
+    logic [STAGES-1:0] valid;
+    logic [5:0] tag [0:STAGES-1];
+    integer stage;
+    always_ff @(posedge clk) begin
+        valid[0] <= !rst && in_valid;
+        tag[0]   <= tag_in;
+        for (stage = 1; stage < STAGES; stage = stage + 1) begin
+            valid[stage] <= !rst && valid[stage-1];
+            tag[stage]   <= tag[stage-1];
+        end
+    end
+    assign out_valid = valid[STAGES-1];
+    assign tag_out = tag[STAGES-1];
+
+    if (CORE == 2) begin : integer_array
+        for (genvar i = 0; i < ROWS; i = i + 1) begin : rows
+            wire signed [A_BITS-1:0] a = a_col[i*A_BITS +: A_BITS];
+            for (genvar j = 0; j < 16; j = j + 1) begin : cols
+                wire signed [B_BITS-1:0] b = b_row[j*B_BITS +: B_BITS];
+                logic signed [WIDTH-1:0] product;
+                always_ff @(posedge clk)
+                    product <= a * b;
+                assign terms[(i*16+j)*32 +: 32] = {{(32-WIDTH){product[WIDTH-1]}}, product};
+            end
+        end
+    end else begin : log_array
+        wire [9:0] a_q [0:ROWS-1], b_q [0:15];
+        wire [ROWS-1:0] a_negative, a_zero;
+        wire [15:0] b_negative, b_zero;
+        logic [1:0] encoded_part;
+        always_ff @(posedge clk)
+            encoded_part <= part;
+
+        for (genvar i = 0; i < ROWS; i = i + 1) begin : encode_a
+            log_encode #(.BITS(A_BITS), .DIRECT(CORE == 1)) enc (
+                .clk(clk), .value(a_col[i*A_BITS +: A_BITS]), .high(part[0]),
+                .q(a_q[i]), .negative(a_negative[i]), .zero(a_zero[i])
+            );
+        end
+        for (genvar j = 0; j < 16; j = j + 1) begin : encode_b
+            log_encode #(.BITS(B_BITS), .DIRECT(CORE == 1)) enc (
+                .clk(clk), .value(b_row[j*B_BITS +: B_BITS]), .high(part[1]),
+                .q(b_q[j]), .negative(b_negative[j]), .zero(b_zero[j])
+            );
+        end
+
+        for (genvar i = 0; i < ROWS; i = i + 1) begin : rows
+            for (genvar j = 0; j < 16; j = j + 1) begin : cols
+                wire negative = a_negative[i] ^ b_negative[j];
+                wire zero = a_zero[i] | b_zero[j];
+                wire signed [31:0] term;
+                if (CORE == 0) begin : exact
+                    log_exact lane (
+                        .clk(clk), .a_log(a_q[i][6:0]), .b_log(b_q[j][6:0]),
+                        .negative(negative), .zero(zero), .part(encoded_part), .term(term)
+                    );
+                end else begin : direct
+                    log_direct #(.WIDTH(WIDTH)) lane (
+                        .clk(clk), .a_log(a_q[i]), .b_log(b_q[j]),
+                        .negative(negative), .zero(zero), .term(term)
+                    );
+                end
+                assign terms[(i*16+j)*32 +: 32] = term;
+            end
+        end
+    end
+endmodule
+
+`default_nettype wire

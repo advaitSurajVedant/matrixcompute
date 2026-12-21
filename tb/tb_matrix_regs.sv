@@ -8,6 +8,7 @@ module tb_matrix_regs #(
     logic clk, rst, core_present, done;
     logic [3:0] fault;
     wire start, busy, wide_out;
+    wire [4:0] shift;
     wire [63:0] a_addr, b_addr, c_addr;
     wire [31:0] m, n, k;
     logic [31:0] s_axil_awaddr, s_axil_wdata, s_axil_araddr;
@@ -18,7 +19,7 @@ module tb_matrix_regs #(
     wire s_axil_arready, s_axil_rvalid;
     wire [1:0] s_axil_bresp, s_axil_rresp;
     wire [31:0] s_axil_rdata;
-    matrix_regs #(.ELEM_BITS(ELEM_BITS)) dut (.*);
+    matrix_regs #(.A_BITS(ELEM_BITS), .B_BITS(ELEM_BITS)) dut (.*);
 
     integer launches;
     task automatic tick;
@@ -157,12 +158,12 @@ module tb_matrix_regs #(
 
         write_word('h30, 0, SLVERR);
         read_request('h30);
-        check_read('h1000 + ELEM_BITS, OKAY);
+        check_read({8'd0,ELEM_BITS[7:0],8'd16,ELEM_BITS[7:0]}, OKAY);
         read_request('h2c);
         check_read(0, OKAY);
         write_word('h2c, 32'hffff_ffff, OKAY);
         read_request('h2c);
-        check_read(1, OKAY);
+        check_read(63, OKAY);
         send_data(0, 4'b1110);
         send_addr('h2c);
         response(OKAY);

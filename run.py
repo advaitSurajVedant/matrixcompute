@@ -1,4 +1,4 @@
-"""Build the matrix processor frontend or the standalone Log8 experiments."""
+"""Build a selected processor, run its regressions, or synthesize the datapath."""
 import argparse
 import os
 from pathlib import Path
@@ -7,22 +7,29 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent
-PRODUCT = "rtl/legacy/log8_product.sv"
-TILE = "rtl/legacy/log8_tile.sv"
-FRONTEND = ["rtl/processor/matrix_regs.sv", "rtl/processor/matrix_axi.sv", "rtl/processor/matrix_inputs.sv",
-            "rtl/processor/matrix_output.sv",
-            "rtl/processor/matrix_scheduler.sv", "rtl/processor/matrix_processor.sv"]
-SHELL = "rtl/processor/matrix_multiply.sv"
+CORES = {"exact": 0, "direct": 1, "standard": 2}
+COMPUTE = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "rtl/compute").glob("*.sv"))
+MULTIPLY = COMPUTE + ["rtl/processor/matrix_multiply.sv"]
+PROCESSOR = COMPUTE + sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "rtl/processor").glob("*.sv"))
+LEGACY = ["rtl/legacy/log8_product.sv"]
+TILE = LEGACY + ["rtl/legacy/log8_tile.sv"]
 BENCHES = {
-    "product": ("tb_log8_product", [PRODUCT]),
-    "tile": ("tb_log8_tile", [PRODUCT, TILE]),
     "regs": ("tb_matrix_regs", ["rtl/processor/matrix_regs.sv"]),
-    "processor": ("tb_matrix_processor", FRONTEND + ["tb/matrix_multiply_mock.sv"]),
-    "empty": ("tb_matrix_processor", FRONTEND + [SHELL]),
+    "array": ("tb_matrix_array", COMPUTE),
+    "processor": ("tb_matrix_processor", PROCESSOR),
+    "product": ("tb_log8_product", LEGACY),
+    "tile": ("tb_log8_tile", TILE),
 }
-TOPS = ("log8_product", "int8_log_product", "log8_tile", "matrix_processor")
+TOPS = {
+    "matrix_processor": PROCESSOR,
+    "matrix_multiply": MULTIPLY,
+    "matrix_array": COMPUTE,
+    "log8_product": LEGACY,
+    "int8_log_product": LEGACY,
+    "log8_tile": TILE,
+}
 
-# Also discover a MINGW64 installation from plain Windows PowerShell.
+# Also discover MSYS2 from PowerShell.
 if os.name == "nt":
     mingw = Path(os.environ.get("MSYS2_ROOT", r"C:\msys64")) / "mingw64" / "bin"
     if mingw.is_dir():
@@ -45,75 +52,88 @@ def need(*names):
         raise SystemExit(2)
 
 
-def simulate(selection, compile_only):
+
+def parameters(args):
+    return dict(A_BITS=args.a_bits, B_BITS=args.b_bits, CORE=CORES[args.core], ROWS=args.rows)
+
+
+def simulate(args):
     need("iverilog")
-    if not compile_only:
+    if args.action != "compile":
         need("vvp")
-    for name, (tb, files) in BENCHES.items():
-        if selection not in (name, "all"):
+    for name, (top, files) in BENCHES.items():
+        if args.bench not in ("all", name):
             continue
-        # Run the same fixture against both legal hardware builds.
-        for bits in ((4, 8) if name in ("regs", "processor") else (None,)):
-            params = [f"-P{tb}.ELEM_BITS={bits}"] if bits else []
-            suffix = f"_int{bits}" if bits else ""
-            binary = f"build/{name}{suffix}.vvp"
-            run("iverilog", "-g2012", "-Wall", "-s", tb, *params, "-o", binary,
-                *files, "tb/" + tb + ".sv")
-            if not compile_only:
-                args = ["+empty"] if name == "empty" else []
-                run("vvp", binary, *args)
+        config = {}
+        if name == "regs":
+            config = dict(ELEM_BITS=args.a_bits)
+        elif name in ("array", "processor"):
+            config = parameters(args)
+            if name == "array":
+                del config["ROWS"]
+        params = [f"-P{top}.{k}={v}" for k, v in config.items()]
+        tag = "_".join([name, *map(str, config.values())])
+        binary = f"build/{tag}.vvp"
+        run("iverilog", "-g2012", "-Wall", "-s", top, *params, "-o", binary,
+            *files, f"tb/{top}.sv")
+        if args.action != "compile":
+            run("vvp", "-n", binary)
 
 
-def synth(top, lanes, fpga):
+def synth(args):
     need("yosys")
-    tag = top + ("_p" + str(lanes) if top == "log8_tile" else "")
-    tag += "_xcup" if fpga else "_generic"
-    files = PRODUCT
-    commands = []
-    if top == "matrix_processor":
-        files = " ".join(FRONTEND + [SHELL])
-        # Keep the whole control/data path when the empty shell ties present low.
-        commands.append("blackbox matrix_multiply")
-    elif top == "log8_tile":
-        files += " " + TILE
-        commands.append("chparam -set P " + str(lanes) + " " + top)
-    commands.insert(0, "read_verilog -sv " + files)
-    commands.append("hierarchy -check -top " + top)
-    if fpga:
-        commands.append("synth_xilinx -family xcup -noiopad -noclkbuf -top " + top)
+    top = args.top
+    config = parameters(args) if top.startswith("matrix_") else {}
+    if top == "log8_tile":
+        config["P"] = args.p
+    tag = "_".join([top, *map(str, config.values()), args.action])
+    commands = ["read_verilog -sv " + " ".join(TOPS[top])]
+    if config:
+        settings = " ".join(f"-set {k} {v}" for k, v in config.items())
+        commands.append(f"chparam {settings} {top}")
+    commands.append(f"hierarchy -check -top {top}")
+    if args.action == "fpga":
+        commands.append(f"synth_xilinx -family xcup -noiopad -noclkbuf -top {top}")
     else:
-        commands.append("synth -top " + top)
-    commands.extend(["check -assert", "stat", "write_json build/" + tag + ".json",
-                     "write_verilog -noattr build/" + tag + ".v"])
-    run("yosys", "-l", "build/" + tag + ".log", "-p", "; ".join(commands))
+        commands.append(f"synth -top {top}")
+    commands += ["check -assert", "stat", f"write_json build/{tag}.json",
+                 f"write_verilog -noattr build/{tag}.v"]
+    run("yosys", "-q", "-l", f"build/{tag}.log", "-p", "; ".join(commands))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", nargs="?", default="test",
                         choices=["doctor", "model", "compile", "sim", "test", "synth", "fpga"])
-    parser.add_argument("--bench", choices=["all", *BENCHES], default="all",
-                        help="testbench selection for compile, sim and test")
-    parser.add_argument("--top", choices=TOPS, default="log8_tile", help="synthesis top")
-    parser.add_argument("--p", type=int, default=4, help="tile side for synthesis")
+    parser.add_argument("--bench", choices=["all", *BENCHES], default="all")
+    parser.add_argument("--top", choices=list(TOPS), default="matrix_processor")
+    parser.add_argument("--core", choices=list(CORES), default="exact")
+    parser.add_argument("--a-bits", type=int, choices=[4, 8], default=8)
+    parser.add_argument("--b-bits", type=int, choices=[4, 8], default=4)
+    parser.add_argument("--rows", type=int, choices=[1, 2, 4, 8, 16], default=16)
+    parser.add_argument("--p", type=int, help="legacy log8_tile side")
     args = parser.parse_args()
-    if args.p < 1:
-        parser.error("--p must be positive")
+    if args.p is not None:
+        if args.p < 1:
+            parser.error("--p must be positive")
+        args.top = "log8_tile"
+    else:
+        args.p = 4
     if args.action == "doctor":
-        print("Python:", sys.executable)
         for name in ("iverilog", "vvp", "yosys"):
-            print(name + ":", shutil.which(name) or "missing")
+            print(name, shutil.which(name) or "missing")
         return
     (ROOT / "build").mkdir(exist_ok=True)
     if args.action == "test":
         run(sys.executable, "-m", "unittest", "discover", "-s", "host")
     if args.action in ("model", "test"):
+        run(sys.executable, "scripts/gen_log_tables.py", "--check")
         run(sys.executable, "model/check_log8.py")
     if args.action in ("compile", "sim", "test"):
-        simulate(args.bench, args.action == "compile")
+        simulate(args)
     if args.action in ("synth", "fpga"):
-        synth(args.top, args.p, args.action == "fpga")
-    print("PASS:", args.action)
+        synth(args)
+    print("PASS", args.action)
 
 
 if __name__ == "__main__":

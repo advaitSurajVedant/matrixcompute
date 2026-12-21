@@ -23,11 +23,12 @@ def _tile_bytes(bits, wide=False):
     return TILE * TILE * (32 if wide else bits) // 8
 
 
-def buffer_sizes(m, n, k, bits=4, wide=False):
+def buffer_sizes(m, n, k, bits=4, wide=False, b_bits=None):
     """Return the padded byte lengths of A[m,k], B[k,n] and C[m,n]."""
     tm, tn, tk = _tiles(m), _tiles(n), _tiles(k)
-    operand = _tile_bytes(bits)
-    sizes = tm * tk * operand, tk * tn * operand, tm * tn * _tile_bytes(bits, wide)
+    sizes = (tm * tk * _tile_bytes(bits),
+             tk * tn * _tile_bytes(bits if b_bits is None else b_bits),
+             tm * tn * _tile_bytes(bits, wide))
     if max(sizes) > 1 << 64:
         raise ValueError("Padded buffer exceeds the 64-bit address space")
     return sizes
@@ -80,13 +81,19 @@ def unpack_output(data: bytes, rows, cols, bits=4, wide=False) -> list[int]:
     return result
 
 
-def submit(read32, write32, a_addr, b_addr, c_addr, m, n, k, bits=4, wide=False):
+def submit(read32, write32, a_addr, b_addr, c_addr, m, n, k, bits=4, wide=False,
+           b_bits=None, shift=0):
     """Start one job with ordered read32(offset) and write32(offset, value) callbacks.
 
     Pass DMA byte addresses. Make inputs visible to the device before calling
     and keep all three buffers mapped until the device stops using them.
     """
-    sizes = buffer_sizes(m, n, k, bits, wide)
+    b_bits = bits if b_bits is None else b_bits
+    sizes = buffer_sizes(m, n, k, bits, wide, b_bits)
+    if type(shift) is not int or not 0 <= shift <= 31:
+        raise ValueError("Shift must be between 0 and 31")
+    if k > (0x7fffffff >> (bits + b_bits - 2)):
+        raise ValueError("K exceeds the safe INT32 accumulation bound")
     addresses = (a_addr, b_addr, c_addr)
     for base, size in zip(addresses, sizes):
         if type(base) is not int or base < 0 or base % 64 or base + size > 1 << 64:
@@ -100,7 +107,9 @@ def submit(read32, write32, a_addr, b_addr, c_addr, m, n, k, bits=4, wide=False)
         raise RuntimeError("Matrix processor is busy")
     if not status & CORE_PRESENT:
         raise RuntimeError("Multiply stage is absent")
-    if (read32(FORMAT) & 0xFFFF) != ((TILE << 8) | bits):
+    fmt = read32(FORMAT)
+    width_b = ((fmt >> 16) & 0xff) or (fmt & 0xff)
+    if (fmt & 0xffff) != ((TILE << 8) | bits) or width_b != b_bits:
         raise RuntimeError("Processor format differs from the requested tile size or precision")
     for offset, address in zip((0x08, 0x10, 0x18), addresses):
         write32(offset, address & 0xFFFFFFFF)
@@ -108,7 +117,7 @@ def submit(read32, write32, a_addr, b_addr, c_addr, m, n, k, bits=4, wide=False)
     write32(0x20, m)
     write32(0x24, n)
     write32(0x28, k)
-    write32(FLAGS, int(wide))
+    write32(FLAGS, (shift << 1) | int(wide))
     write32(CONTROL, START)
 
 

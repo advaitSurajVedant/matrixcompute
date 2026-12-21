@@ -60,6 +60,16 @@ class HostInterface(unittest.TestCase):
         with self.assertRaises(ValueError):
             unpack_output(bytes(4), 1, 1)
 
+    def test_mixed_width_command(self):
+        self.assertEqual(buffer_sizes(17, 33, 35, 8, True, 4), (1536, 1152, 6144))
+        registers = {4: 10, 0x30: 0x01041008}
+        rw = registers.__getitem__, registers.__setitem__
+        submit(*rw, 0, 0x1000, 0x2000, 17, 33, 35, bits=8, b_bits=4, shift=5)
+        self.assertEqual(registers[0x2c], 10)
+        for bits, shift, k in [(8, 0, 1), (4, 32, 1), (4, 0, 2097152)]:
+            with self.assertRaises((RuntimeError, ValueError)):
+                submit(*rw, 0, 0x1000, 0x2000, 1, 1, k, bits=8, b_bits=bits, shift=shift)
+
     def test_register_order(self):
         writes = []
         submit(self.read, lambda *pair: writes.append(pair),

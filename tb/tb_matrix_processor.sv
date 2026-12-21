@@ -1,13 +1,15 @@
 `timescale 1ns/1ps
 `default_nettype none
 
-// Use +empty with the production shell. The normal run links a marker core.
 module tb_matrix_processor #(
-    parameter integer ELEM_BITS = 4
+    parameter integer A_BITS = 8,
+    parameter integer B_BITS = 4,
+    parameter integer CORE = 0,
+    parameter integer ROWS = 16
 );
-    localparam integer TILE_BITS = 16*16*ELEM_BITS;
-    localparam integer TILE_BYTES = TILE_BITS/8;
-    localparam integer INPUT_BEATS = TILE_BYTES/64;
+    localparam integer A_BYTES = 32*A_BITS;
+    localparam integer B_BYTES = 32*B_BITS;
+    localparam integer MAX_K = 32'h7fff_ffff >> (A_BITS+B_BITS-2);
     localparam [63:0] A = 64'h1_0000_1000, B = 64'h2_0000_2000, C = 64'h3_0000_3000;
     logic clk, rst;
     logic [31:0] s_axil_awaddr, s_axil_wdata;
@@ -31,7 +33,9 @@ module tb_matrix_processor #(
     logic [1:0] m_axi_bresp, m_axi_rresp;
     wire [15:0] m_axi_bid = 0, m_axi_rid = 0;
     wire m_axi_rlast = 1;
-    matrix_processor #(.ELEM_BITS(ELEM_BITS)) dut (.*);
+    matrix_processor #(
+        .A_BITS(A_BITS), .B_BITS(B_BITS), .CORE(CORE), .ROWS(ROWS)
+    ) dut (.*);
 
     integer cycles = 0;
     task automatic tick;
@@ -74,13 +78,13 @@ module tb_matrix_processor #(
         end
     endtask
 
-    task automatic launch(input integer m,n,k, input [63:0] src, dest, input logic wide);
+    task automatic launch(input integer m,n,k, input [63:0] src, dest, input [5:0] flags);
         begin
             write_reg('h08, src[31:0]); write_reg('h0c, src[63:32]);
             write_reg('h10, B[31:0]);  write_reg('h14, B[63:32]);
             write_reg('h18, dest[31:0]); write_reg('h1c, dest[63:32]);
             write_reg('h20, m); write_reg('h24, n); write_reg('h28, k);
-            write_reg('h2c, wide);
+            write_reg('h2c, flags);
             write_reg(0, 1);
         end
     endtask
@@ -107,40 +111,84 @@ module tb_matrix_processor #(
         end
     endtask
 
-    // Vary the sign and magnitude of both nibbles. Include the address so
-    // reordered beats and tiles are visible even at 64-bit addresses.
+    // Padding deliberately contains data. Only the logical K values may contribute.
     function automatic [511:0] tag(input [63:0] addr);
         integer i;
-        for (i=0; i<8; i=i+1)
-            tag[i*64 +: 64] = (addr + i) ^ 64'h81f7_0eca_569b_43d2;
-    endfunction
-
-    function automatic [TILE_BITS-1:0] tile_tag(input [63:0] addr);
-        integer b;
-        for (b=0; b<INPUT_BEATS; b=b+1)
-            tile_tag[b*512 +: 512] = tag(addr+64*b);
-    endfunction
-
-    // The mock echoes the first A tile of each reduction. Return 0 outside
-    // logical C even though the injected A pattern fills all the padding.
-    function automatic [TILE_BITS-1:0] cropped(input [63:0] addr, input integer rows, cols);
-        integer r, c;
+        reg [31:0] word;
         begin
-            cropped = tile_tag(addr);
-            for (r=0; r<16; r=r+1)
-                for (c=0; c<16; c=c+1)
-                    if (r >= rows || c >= cols)
-                        cropped[(16*r+c)*ELEM_BITS +: ELEM_BITS] = '0;
+            for (i=0; i<16; i=i+1) begin
+                word = ((addr[31:0] >> 2) + i + addr[63:32]) * 32'h9e37_79b1;
+                tag[32*i +: 32] = word ^ (word >> 16);
+            end
+            if (addr == A) tag[7:0] = 8'h01;
+            if (addr == B) tag[15:0] = B_BITS == 4 ? 16'h50f1 : 16'hff01;
         end
     endfunction
 
-    // A wide beat contains one row of 16 sign-extended elements, low lane first.
-    function automatic [511:0] wide_row(input [TILE_BITS-1:0] tile_data, input integer row);
-        integer col;
-        logic signed [ELEM_BITS-1:0] lane;
-        for (col=0; col<16; col=col+1) begin
-            lane = tile_data[(16*row+col)*ELEM_BITS +: ELEM_BITS];
-            wide_row[col*32 +: 32] = $signed(lane);
+    function automatic [2047:0] tile_data(input [63:0] addr);
+        integer b;
+        for (b=0; b<4; b=b+1)
+            tile_data[b*512 +: 512] = tag(addr+64*b);
+    endfunction
+
+    function automatic integer product(input integer x, y);
+        integer qx, qy, mag;
+        begin
+            if (CORE != 1 || x == 0 || y == 0)
+                product = x*y;
+            else begin
+                qx = $rtoi(0.5 + 128.0*$ln(x < 0 ? -x : x)/$ln(2.0));
+                qy = $rtoi(0.5 + 128.0*$ln(y < 0 ? -y : y)/$ln(2.0));
+                mag = $rtoi(0.5 + $exp((qx+qy)*$ln(2.0)/128.0));
+                product = (x < 0) != (y < 0) ? -mag : mag;
+            end
+        end
+    endfunction
+
+    task automatic accumulate(input [63:0] a_ptr, b_ptr, input integer count,
+                              inout [8191:0] sums);
+        logic [2047:0] a_data, b_data;
+        integer i, j, p, x, y, sum;
+        begin
+            a_data = tile_data(a_ptr);
+            b_data = tile_data(b_ptr);
+            for (i=0; i<16; i=i+1)
+                for (j=0; j<16; j=j+1) begin
+                    sum = $signed(sums[(16*i+j)*32 +: 32]);
+                    for (p=0; p<count; p=p+1) begin
+                        x = $signed(a_data[(16*i+p)*A_BITS +: A_BITS]);
+                        y = $signed(b_data[(16*p+j)*B_BITS +: B_BITS]);
+                        sum = sum + product(x,y);
+                    end
+                    sums[(16*i+j)*32 +: 32] = sum;
+                end
+        end
+    endtask
+
+    function automatic [A_BITS-1:0] narrow(input integer x, shift);
+        integer limit, v;
+        real divisor;
+        begin
+            limit = 1 << (A_BITS-1);
+            divisor = 2.0 ** shift;
+            v = $rtoi(x/divisor + (x < 0 ? -0.5 : 0.5));
+            if (v >= limit) v = limit-1;
+            if (v < -limit) v = -limit;
+            narrow = v;
+        end
+    endfunction
+
+    function automatic [8191:0] pack_c(input [8191:0] sums, input integer rows, cols,
+                                       input logic wide, input integer shift);
+        integer lane, v;
+        begin
+            pack_c = 0;
+            for (lane=0; lane<256; lane=lane+1)
+                if (lane/16 < rows && lane%16 < cols) begin
+                    v = $signed(sums[lane*32 +: 32]);
+                    if (wide) pack_c[lane*32 +: 32] = v;
+                    else pack_c[lane*A_BITS +: A_BITS] = narrow(v,shift);
+                end
         end
     endfunction
 
@@ -179,7 +227,7 @@ module tb_matrix_processor #(
                      m_axi_awburst} !== {1'b1,addr,16'd0,8'd0,3'd6,2'b01})
                     $fatal(1, "AW mismatch, got %h expected %h", m_axi_awaddr, addr);
                 if ({m_axi_wvalid,m_axi_wlast,m_axi_wstrb,m_axi_wdata} !== {{66{1'b1}},data})
-                    $fatal(1, "Bad C tile payload at %h", addr);
+                    $fatal(1, "C[%h] got %h, expected %h", addr, m_axi_wdata, data);
                 tick();
             end
             m_axi_wready = data_first;
@@ -208,55 +256,61 @@ module tb_matrix_processor #(
         end
     endtask
 
-    task automatic read_tile(input [63:0] addr);
+    task automatic read_tile(input [63:0] addr, input integer nbytes);
         integer b;
-        for (b=0; b<INPUT_BEATS; b=b+1)
-            dma_read(addr+64*b, tag(addr+64*b), 0);
+        for (b=0; b<nbytes; b=b+64)
+            dma_read(addr+b, tag(addr+b), 0);
     endtask
 
-    // Check every accepted operand pair even though the mock only echoes A.
     integer accepted, check_cols, check_depth;
     logic monitor_pairs;
     always @(posedge clk) begin : check_inputs
         integer tile_index, row, col, depth;
+        logic [256*A_BITS-1:0] a_ref;
+        logic [256*B_BITS-1:0] b_ref;
         if (monitor_pairs && dut.in_valid && dut.in_ready) begin
             tile_index = accepted / check_depth;
             row = tile_index / check_cols;
             col = tile_index % check_cols;
             depth = accepted % check_depth;
+            a_ref = tile_data(A + A_BYTES*(row*check_depth + depth));
+            b_ref = tile_data(B + B_BYTES*(depth*check_cols + col));
             if (dut.first_k !== (depth == 0) || dut.last_k !== (depth == check_depth-1) ||
-                dut.a_tile !== tile_tag(A + TILE_BYTES*(row*check_depth + depth)) ||
-                dut.b_tile !== tile_tag(B + TILE_BYTES*(depth*check_cols + col)))
+                dut.a_tile !== a_ref || dut.b_tile !== b_ref)
                 $fatal(1, "Wrong operand pair %0d at multiply boundary", accepted);
             accepted = accepted + 1;
         end
     end
 
-    task automatic run_job(input integer m,n,k, input logic wide, fail_fence);
-        integer mt, nt, kt, i, j, t, beat, output_beats;
-        logic [63:0] a0, b0, dest;
-        logic [TILE_BITS-1:0] result;
+    task automatic run_job(input integer m,n,k, input logic wide,
+                           input [4:0] shift, input logic fail_fence);
+        integer mt, nt, kt, i, j, t, beat, output_beats, valid;
+        logic [63:0] a_ptr, b_ptr, dest;
+        logic [8191:0] sums, result;
         logic [511:0] expected;
         begin
             mt = (m+15)/16; nt = (n+15)/16; kt = (k+15)/16;
-            output_beats = wide ? 16 : INPUT_BEATS;
+            output_beats = wide ? 16 : A_BYTES/64;
             accepted = 0;
             check_cols = nt;
             check_depth = kt;
             monitor_pairs = 1;
-            launch(m,n,k,A,C,wide);
+            launch(m,n,k,A,C,{shift,wide});
             for (i=0; i<mt; i=i+1) begin
                 for (j=0; j<nt; j=j+1) begin
-                    a0 = A + TILE_BYTES*i*kt;
-                    b0 = B + TILE_BYTES*j;
                     dest = C + 64*output_beats*(i*nt+j);
+                    sums = 0;
                     for (t=0; t<kt; t=t+1) begin
-                        read_tile(a0+TILE_BYTES*t);
-                        read_tile(b0+TILE_BYTES*t*nt);
+                        a_ptr = A + A_BYTES*(i*kt+t);
+                        b_ptr = B + B_BYTES*(t*nt+j);
+                        read_tile(a_ptr,A_BYTES);
+                        read_tile(b_ptr,B_BYTES);
+                        valid = k-16*t < 16 ? k-16*t : 16;
+                        accumulate(a_ptr,b_ptr,valid,sums);
                     end
-                    result = cropped(a0, m-16*i, n-16*j);
+                    result = pack_c(sums, m-16*i, n-16*j, wide, shift);
                     for (beat=0; beat<output_beats; beat=beat+1) begin
-                        expected = wide ? wide_row(result, beat) : result[beat*512 +: 512];
+                        expected = result[beat*512 +: 512];
                         dma_write(dest+64*beat, expected, 0);
                     end
                 end
@@ -270,7 +324,7 @@ module tb_matrix_processor #(
 
     initial begin : tests
         logic [31:0] value;
-        logic [TILE_BITS-1:0] fault_tile;
+        logic [8191:0] fault_tile;
         clk = 0; rst = 1; monitor_pairs = 0;
         s_axil_awvalid = 0; s_axil_wvalid = 0; s_axil_arvalid = 0;
         m_axi_awready = 0; m_axi_wready = 0; m_axi_arready = 0;
@@ -278,25 +332,15 @@ module tb_matrix_processor #(
         tick();
         rst = 0;
         read_reg('h30,value);
-        if (value !== {16'b0,8'd16,ELEM_BITS[7:0]}) $fatal(1, "Bad FORMAT %h", value);
-        if ($test$plusargs("empty")) begin : empty_core
-            launch(16,16,16,A,C,0);
-            read_reg(4,value);
-            if (value !== 'h14) $fatal(1, "Expected absent-core fault, got %h", value);
-            repeat (20) begin
-                if ({m_axi_arvalid,m_axi_awvalid,m_axi_wvalid} !== 0)
-                    $fatal(1, "DMA attempted with absent multiplier");
-                tick();
-            end
-            $display("PASS: empty multiply stage rejects START without DMA");
-            $finish;
-        end
+        if (value !== {CORE[7:0],B_BITS[7:0],8'd16,A_BITS[7:0]})
+            $fatal(1, "Bad FORMAT %h", value);
 
-        run_job(17,33,35,0,0);
-        run_job(17,33,35,1,0);
-        run_job(9,11,7,0,0);
-        run_job(16,32,16,0,0);
-        run_job(1,1,4097,1,0);
+        run_job(17,33,35,0,4,0);
+        run_job(17,33,35,1,0,0);
+        run_job(9,11,7,0,0,0);
+        run_job(16,32,16,0,31,0);
+        run_job(1,2,1,0,1,0); // Both signs at 0.5 must round away from zero
+        launch(1,1,MAX_K+1,A,C,1); finish_job(7);
         launch(0,1,1,A,C,0); finish_job(2);
         launch(1,1,1,A,C+1,0); finish_job(3);
         launch(1,1,1,A,A,0); finish_job(4);
@@ -312,30 +356,33 @@ module tb_matrix_processor #(
 
         // Reset with a pending pair before any output, then submit again.
         launch(4096,4096,4096,A,C,1);
-        read_tile(A);
-        read_tile(B);
+        read_tile(A,A_BYTES);
+        read_tile(B,B_BYTES);
         repeat (2) tick();
         rst = 1;
         tick();
         rst = 0;
-        run_job(1,1,1,0,0);
+        run_job(1,1,1,0,0,0);
 
         // Fail after staging a partial reduction. Retry without resetting the DUT.
         launch(1,1,19,A,C,0);
-        read_tile(A);
-        read_tile(B);
-        dma_read(A+TILE_BYTES, tag(A+TILE_BYTES), 1);
+        read_tile(A,A_BYTES);
+        read_tile(B,B_BYTES);
+        dma_read(A+A_BYTES, tag(A+A_BYTES), 1);
         finish_job(5);
-        run_job(1,1,1,1,0);
+        run_job(1,1,1,1,0,0);
         launch(1,1,1,A,C,0);
-        read_tile(A);
-        read_tile(B);
-        fault_tile = cropped(A,1,1);
+        read_tile(A,A_BYTES);
+        read_tile(B,B_BYTES);
+        fault_tile = 0;
+        accumulate(A,B,1,fault_tile);
+        fault_tile = pack_c(fault_tile,1,1,0,0);
         dma_write(C, fault_tile[511:0], 1);
         finish_job(6);
-        run_job(1,1,1,0,1);
-        run_job(1,1,1,0,0);
-        $display("PASS: INT%0d processor, packed/wide, stalls, fence, validation and retries", ELEM_BITS);
+        run_job(1,1,1,0,0,1);
+        run_job(1,1,1,0,0,0);
+        $display("PASS: processor A%0d B%0d core=%0d rows=%0d cycles=%0d",
+                 A_BITS,B_BITS,CORE,ROWS,cycles);
         $finish;
     end
 endmodule

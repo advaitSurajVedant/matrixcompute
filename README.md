@@ -14,11 +14,16 @@ One command computes `A[M,K] × B[K,N] → C[M,N]`. The CPU supplies buffer addr
 | `direct` | Add full operand logs once with seven fractional bits, then reconstruct and round. |
 | `standard` | Use signed integer multiplication as the reference. |
 
-## Build
+## Build and compare
 
 ```sh
 sudo apt-get install -y python3 iverilog yosys make
-make test
+make test CORE=exact
+make test CORE=direct
+make test CORE=standard
+make compare
 ```
 
-This checkpoint reorganizes the [processor RTL](rtl/processor). The three compute variants above are the design target. The existing processor simulation uses a test double until the arithmetic is connected.
+Set `A_BITS=8 B_BITS=4 ROWS=16` at build time. Each operand supports 4 or 8 bits. The tile stays 16×16 when the array uses fewer rows. The three builds share [processor control](rtl/processor) and [compute interfaces](rtl/compute).
+
+`make compare` prints cycles, error, generic cell counts and logic depth for identical inputs. Use `python3 bench/compare.py --sim-only` for a fast run. `make uvm CORE=exact` runs the UVM bench with Xcelium.
