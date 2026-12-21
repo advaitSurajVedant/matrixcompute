@@ -42,6 +42,12 @@ module matrix_array #(
     assign out_valid = valid[STAGES-1];
     assign tag_out = tag[STAGES-1];
 
+    // Assemble each row locally before joining the array-wide result.
+    wire [511:0] row_terms [0:ROWS-1];
+    for (genvar r = 0; r < ROWS; r = r+1) begin : combine
+        assign terms[r*512 +: 512] = row_terms[r];
+    end
+
     if (CORE == 2) begin : integer_array
         for (genvar i = 0; i < ROWS; i = i + 1) begin : rows
             wire signed [A_BITS-1:0] a = a_col[i*A_BITS +: A_BITS];
@@ -50,7 +56,7 @@ module matrix_array #(
                 logic signed [WIDTH-1:0] product;
                 always_ff @(posedge clk)
                     product <= a * b;
-                assign terms[(i*16+j)*32 +: 32] = {{(32-WIDTH){product[WIDTH-1]}}, product};
+                assign row_terms[i][j*32 +: 32] = {{(32-WIDTH){product[WIDTH-1]}}, product};
             end
         end
     end else begin : log_array
@@ -91,7 +97,7 @@ module matrix_array #(
                         .negative(negative), .zero(zero), .term(term)
                     );
                 end
-                assign terms[(i*16+j)*32 +: 32] = term;
+                assign row_terms[i][j*32 +: 32] = term;
             end
         end
     end

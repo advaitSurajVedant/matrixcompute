@@ -14,16 +14,25 @@ module accumulator #(parameter integer ROWS = 16) (
     wire [3:0] group_id = tag[3:0];
     wire clear = tag[5];
 
-    for (genvar i = 0; i < LANES; i = i+1) begin : lanes
-        logic [31:0] bank [0:16/ROWS-1];
-        wire [31:0] prior = clear ? 32'd0 : bank[group_id];
-        always_ff @(posedge clk)
-            if (!rst && retire)
-                bank[group_id] <= prior + terms[i*32 +: 32];
+    localparam integer GROUP_BITS = LANES*32;
+    logic [GROUP_BITS-1:0] bank [0:16/ROWS-1];
 
-        for (genvar g = 0; g < 16/ROWS; g = g+1) begin : groups
-            assign sums[(g*LANES+i)*32 +: 32] = bank[g];
-        end
+    // Commit a complete row group at once. A single vector write avoids
+    // propagating 256 transient versions of a wide bus during simulation.
+    function automatic [GROUP_BITS-1:0] add_group(
+        input [GROUP_BITS-1:0] prior, contribution
+    );
+        integer i;
+        for (i = 0; i < LANES; i = i+1)
+            add_group[i*32 +: 32] = prior[i*32 +: 32] + contribution[i*32 +: 32];
+    endfunction
+
+    always_ff @(posedge clk) begin
+        if (!rst && retire)
+            bank[group_id] <= clear ? terms : add_group(bank[group_id], terms);
+    end
+    for (genvar g = 0; g < 16/ROWS; g = g+1) begin : groups
+        assign sums[g*GROUP_BITS +: GROUP_BITS] = bank[g];
     end
 endmodule
 

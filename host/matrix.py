@@ -4,6 +4,7 @@ import math
 import operator
 import struct
 import time
+from typing import NamedTuple
 
 TILE = 16
 CONTROL, STATUS, FLAGS, FORMAT = 0x00, 0x04, 0x2C, 0x30
@@ -21,6 +22,29 @@ def _tile_bytes(bits, wide=False):
     if type(bits) is not int or bits not in (4, 8) or type(wide) is not bool:
         raise ValueError("Expected bits=4 or 8 and a boolean wide flag")
     return TILE * TILE * (32 if wide else bits) // 8
+
+
+class PackedJob(NamedTuple):
+    """Tiled operands and logical M, N, K for one CPU command."""
+    a: bytes
+    b: bytes
+    m: int
+    n: int
+    k: int
+
+
+def prepare(a, b, a_bits=8, b_bits=4):
+    """Validate two rectangular row sequences before packing any DMA data."""
+    if not len(a) or not len(b) or not len(a[0]) or not len(b[0]):
+        raise ValueError("Both matrices must be nonempty")
+    m, k, n = len(a), len(a[0]), len(b[0])
+    if any(len(row) != k for row in a) or any(len(row) != n for row in b):
+        raise ValueError("Ragged matrix rows")
+    if k != len(b):
+        raise ValueError(f"Inner dimensions differ: {k} columns of A and {len(b)} rows of B")
+    a_data = pack_input([x for row in a for x in row], m, k, bits=a_bits)
+    b_data = pack_input([x for row in b for x in row], k, n, bits=b_bits)
+    return PackedJob(a_data, b_data, m, n, k)
 
 
 def buffer_sizes(m, n, k, bits=4, wide=False, b_bits=None):

@@ -1,6 +1,8 @@
 """Icarus measures clocks at the compute interface. Yosys estimates structural cost."""
 
 import json
+import os
+import time
 import re
 import shutil
 import subprocess
@@ -15,12 +17,23 @@ def parameters(args, core):
     return dict(A_BITS=args.a_bits, B_BITS=args.b_bits, CORE=core, ROWS=args.rows)
 
 
+def timed_run(label, cmd, folder, timeout):
+    print(f"  {label} (limit {timeout}s)", flush=True)
+    start = time.monotonic()
+    try:
+        subprocess.run(cmd, cwd=folder, timeout=timeout, check=True)
+    except subprocess.TimeoutExpired:
+        raise SystemExit(f"{label} exceeded {timeout}s in {folder}")
+    print(f"  {label} completed in {time.monotonic()-start:.2f}s", flush=True)
+
+
 def simulate(folder, args, core, pairs):
     top = "tb_benchmark"
     params = [f"-P{top}.{name}={value}" for name, value in parameters(args, core).items()]
-    subprocess.run(["iverilog", "-g2012", "-s", top, *params, "-o", "test.vvp",
-                    *SOURCES, ROOT / "bench/tb_benchmark.sv"], cwd=folder, check=True)
-    subprocess.run(["vvp", "-n", "test.vvp", f"+pairs={pairs}"], cwd=folder, check=True)
+    timed_run("Icarus compile", ["iverilog", "-g2012", "-s", top, *params, "-o", "test.vvp",
+                    *SOURCES, ROOT / "bench/tb_benchmark.sv"], folder, 90)
+    timed_run(f"Simulation of {pairs} pairs", ["vvp", "-n", "test.vvp", f"+pairs={pairs}"],
+              folder, int(os.environ.get("SIM_TIMEOUT", 90)))
 
 
 def synthesize(folder, args, core):
@@ -46,7 +59,8 @@ def synthesize(folder, args, core):
         ])
     script = folder / "synth.ys"
     script.write_text("\n".join(commands) + "\n", encoding="ascii")
-    subprocess.run(["yosys", "-q", "-l", folder / "yosys.log", script], cwd=ROOT, check=True)
+    timed_run("Yosys synthesis", ["yosys", "-q", "-l", folder / "yosys.log", script],
+              ROOT, int(os.environ.get("SYNTH_TIMEOUT", 600)))
 
     stats = json.loads((folder / "cells.json").read_text(encoding="utf-8"))
     modules = {name.lstrip("\\"): data for name, data in stats["modules"].items()}

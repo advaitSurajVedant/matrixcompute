@@ -1,6 +1,8 @@
 `timescale 1ns/1ps
 `default_nettype none
 
+// Replay the same padded A/B pairs for each core. The Python reference
+// checks every returned C lane and uses the measured cycle count for throughput.
 module tb_benchmark #(
     parameter integer CORE = 0,
     parameter integer ROWS = 16,
@@ -69,6 +71,8 @@ module tb_benchmark #(
                     cycles = cycles + 1;
                 end while (out_valid !== 1'b1);
                 if (^c_tile === 1'bx) $fatal(1, "X or Z in output tile");
+                $display("  C tile retired after %0d cumulative clocks", cycles);
+                $fflush();
                 $fdisplay(results, "%0d %h", cycles, c_tile);
                 @(negedge clk);
                 out_ready = 0;

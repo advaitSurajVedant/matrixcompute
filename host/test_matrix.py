@@ -1,7 +1,7 @@
 import struct
 import unittest
 
-from host.matrix import buffer_sizes, pack_input, submit, unpack_output, wait
+from host.matrix import buffer_sizes, pack_input, prepare, submit, unpack_output, wait
 
 
 class HostInterface(unittest.TestCase):
@@ -59,6 +59,19 @@ class HostInterface(unittest.TestCase):
             pack_input(b"", 1, 1)
         with self.assertRaises(ValueError):
             unpack_output(bytes(4), 1, 1)
+
+    def test_rectangles(self):
+        a = [[1]*35 for _ in range(17)]
+        b = [[-2]*33 for _ in range(35)]
+        job = prepare(a, b)
+        self.assertEqual((job.m, job.n, job.k), (17, 33, 35))
+        self.assertEqual((len(job.a), len(job.b)), (1536, 1152))
+        with self.assertRaisesRegex(ValueError, "Inner dimensions"):
+            prepare(a, b[:-1])
+        with self.assertRaisesRegex(ValueError, "Ragged"):
+            prepare([[1], [1, 2]], [[-1]])
+        with self.assertRaises(ValueError):
+            prepare([], b)
 
     def test_mixed_width_command(self):
         self.assertEqual(buffer_sizes(17, 33, 35, 8, True, 4), (1536, 1152, 6144))

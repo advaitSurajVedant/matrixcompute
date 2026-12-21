@@ -40,7 +40,11 @@ if os.name == "nt":
 def run(*cmd):
     print("+", *cmd, flush=True)
     start = time.monotonic()
-    subprocess.run(cmd, cwd=ROOT, check=True)
+    timeout = int(os.environ.get("SIM_TIMEOUT", 90)) if cmd[0] == "vvp" else None
+    try:
+        subprocess.run(cmd, cwd=ROOT, check=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        sys.exit(f"{cmd[-1]} exceeded {timeout}s. Override with SIM_TIMEOUT=180.")
     print(f"  {time.monotonic()-start:.2f}s", flush=True)
 
 
