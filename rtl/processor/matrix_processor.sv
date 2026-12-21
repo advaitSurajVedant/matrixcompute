@@ -8,7 +8,7 @@ module matrix_processor #(
     parameter integer A_BITS = 8, B_BITS = 4, CORE = 0, ROWS = 16,
     parameter integer INPUT_DEPTH = 8, OUTPUT_DEPTH = 1,
     parameter integer MAX_READ_OUTSTANDING = 16, MAX_WRITE_OUTSTANDING = 24,
-    parameter integer CONVERTERS = 16
+    parameter integer CONVERTERS = 16, A_PANEL = 0
 ) (
     input  wire clk,
     input  wire rst,
@@ -93,20 +93,22 @@ module matrix_processor #(
         .a_stride(a_stride), .b_stride(b_stride), .fault(descriptor_fault)
     );
 
-    // Reserve one FIFO slot on A, advance the tile counters on B.
+    // Reserve on the first request (A or a B-only hit), advance on B.
     localparam integer SLOT_BITS = INPUT_DEPTH > 1 ? $clog2(INPUT_DEPTH) : 1;
     wire [SLOT_BITS-1:0] reserve_ptr, fetch_slot, data_slot;
     wire [2:0] fetch_bank, data_bank;
     wire address_valid, space, is_first, is_last, final_tile;
     wire [4:0] k_count, row_count, col_count;
     wire [63:0] src_a, src_b, dest;
-    wire push, advance;
+    wire push, advance, later_column;
+    // One panel holds four K blocks. Longer reductions use ordinary reads.
+    wire reuse_a = A_PANEL && depth <= 4 && later_column;
 
     matrix_address #(.A_BITS(A_BITS), .B_BITS(B_BITS)) addresses (
         .clk(clk), .rst(rst), .launch(launch), .advance(advance), .wide_out(wide_out),
         .a_addr(a_addr), .b_addr(b_addr), .c_addr(c_addr), .a_stride(a_stride), .b_stride(b_stride),
         .rows(rows), .cols(cols), .depth(depth), .m_tail(m[3:0]), .n_tail(n[3:0]), .k_tail(k[3:0]),
-        .valid(address_valid), .src_a(src_a), .src_b(src_b), .dest(dest),
+        .later_column(later_column), .valid(address_valid), .src_a(src_a), .src_b(src_b), .dest(dest),
         .first_k(is_first), .last_k(is_last), .final_tile(final_tile),
         .valid_k(k_count), .valid_rows(row_count), .valid_cols(col_count)
     );
@@ -118,7 +120,7 @@ module matrix_processor #(
 
     matrix_scheduler #(.A_BITS(A_BITS), .B_BITS(B_BITS), .SLOT_BITS(SLOT_BITS)) scheduler (
         .clk(clk), .rst(job_reset), .running(running), .space(space), .reserve_ptr(reserve_ptr),
-        .address_valid(address_valid), .push(push), .advance(advance), .src_a(src_a), .src_b(src_b),
+        .reuse_a(reuse_a), .address_valid(address_valid), .push(push), .advance(advance), .src_a(src_a), .src_b(src_b),
         .valid(fetch_valid), .ready(req_ready), .addr(fetch_addr), .beats(fetch_beats),
         .slot(fetch_slot), .bank(fetch_bank)
     );
@@ -141,8 +143,8 @@ module matrix_processor #(
     wire [256*A_BITS-1:0] a_tile;
     wire [256*B_BITS-1:0] b_tile;
 
-    matrix_input_fifo #(.A_BITS(A_BITS), .B_BITS(B_BITS), .INPUT_DEPTH(INPUT_DEPTH)) inputs_q (
-        .clk(clk), .rst(job_reset), .space(space), .push(push), .dest(dest),
+    matrix_input_fifo #(.A_BITS(A_BITS), .B_BITS(B_BITS), .INPUT_DEPTH(INPUT_DEPTH), .A_PANEL(A_PANEL)) inputs_q (
+        .clk(clk), .rst(job_reset), .reuse_a(reuse_a), .space(space), .push(push), .dest(dest),
         .is_first(is_first), .is_last(is_last), .final_tile(final_tile),
         .k_count(k_count), .row_count(row_count), .col_count(col_count),
         .reserve_ptr(reserve_ptr), .data_slot(data_slot), .data_bank(data_bank),

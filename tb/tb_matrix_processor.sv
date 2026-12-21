@@ -8,7 +8,7 @@ module tb_matrix_processor #(
     parameter integer B_BITS = 4,
     parameter integer CORE = 0,
     parameter integer ROWS = 16,
-    parameter integer INPUT_DEPTH = 8, OUTPUT_DEPTH = 1,
+    parameter integer A_PANEL = 0, INPUT_DEPTH = 8, OUTPUT_DEPTH = 1,
     parameter integer MAX_READ_OUTSTANDING = 16, MAX_WRITE_OUTSTANDING = 24,
     parameter integer CONVERTERS = 16
 );
@@ -44,7 +44,7 @@ module tb_matrix_processor #(
     logic m_axi_rlast;
     matrix_processor #(
         .A_BITS(A_BITS), .B_BITS(B_BITS), .CORE(CORE), .ROWS(ROWS), .CONVERTERS(CONVERTERS),
-        .INPUT_DEPTH(INPUT_DEPTH), .OUTPUT_DEPTH(OUTPUT_DEPTH),
+        .A_PANEL(A_PANEL), .INPUT_DEPTH(INPUT_DEPTH), .OUTPUT_DEPTH(OUTPUT_DEPTH),
         .MAX_READ_OUTSTANDING(MAX_READ_OUTSTANDING), .MAX_WRITE_OUTSTANDING(MAX_WRITE_OUTSTANDING)
     ) dut (.*);
 
@@ -262,7 +262,7 @@ module tb_matrix_processor #(
 
     task automatic run_job(input integer m,n,k, input logic wide,
                            input [4:0] shift, input logic fail_fence);
-        integer mt, nt, kt, i, j, t, beat, beats_per_tile, valid;
+        integer read_beats, mt, nt, kt, i, j, t, beat, beats_per_tile, valid;
         logic [63:0] a_ptr, b_ptr;
         logic [8191:0] sums, result;
         begin
@@ -291,12 +291,13 @@ module tb_matrix_processor #(
             end
             accepted = 0;
             monitor_pairs = 1;
-            fail_read = fail_fence ? mt*nt*kt*(A_BYTES+B_BYTES)/64 : -1;
+            read_beats = mt*kt*((A_PANEL && kt <= 4 ? 1 : nt)*A_BYTES+nt*B_BYTES)/64;
+            fail_read = fail_fence ? read_beats : -1;
             launch(m,n,k,A,C,{shift,wide});
             finish_job(fail_fence ? 5 : 0);
             monitor_pairs = 0;
             if (accepted != pair_count) $fatal(1, "Missing or duplicated multiply inputs");
-            if (reads != pair_count*(A_BYTES+B_BYTES)/64 + 1 || writes != output_beats)
+            if (reads != read_beats + 1 || writes != output_beats)
                 $fatal(1, "Incorrect transfer count including fence");
             if (peak_reads > MAX_READ_OUTSTANDING || peak_writes > MAX_WRITE_OUTSTANDING)
                 $fatal(1, "Exceeded outstanding transaction limits");

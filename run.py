@@ -54,7 +54,7 @@ def need(*names):
 def parameters(args, processor=False):
     config = dict(A_BITS=args.a_bits, B_BITS=args.b_bits, CORE=CORES[args.core], ROWS=args.rows)
     if processor:
-        config.update(INPUT_DEPTH=args.input_depth, OUTPUT_DEPTH=args.output_depth,
+        config.update(A_PANEL=args.a_panel, INPUT_DEPTH=args.input_depth, OUTPUT_DEPTH=args.output_depth,
                       MAX_READ_OUTSTANDING=args.read_limit, MAX_WRITE_OUTSTANDING=args.write_limit)
     return config
 
@@ -133,6 +133,7 @@ def main():
     parser.add_argument("--a-bits", type=int, choices=[4, 8], default=8)
     parser.add_argument("--b-bits", type=int, choices=[4, 8], default=4)
     parser.add_argument("--rows", type=int, choices=[1, 2, 4, 8, 16], default=16)
+    parser.add_argument("--a-panel", type=int, choices=(0, 1), default=0)
     parser.add_argument("--input-depth", type=int, default=8)
     parser.add_argument("--output-depth", type=int, default=1)
     parser.add_argument("--read-limit", type=int, default=16)

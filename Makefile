@@ -9,7 +9,8 @@ INPUT_DEPTH ?= 8
 OUTPUT_DEPTH ?= 1
 MAX_READ_OUTSTANDING ?= 16
 MAX_WRITE_OUTSTANDING ?= 24
-DMA = --input-depth $(INPUT_DEPTH) --output-depth $(OUTPUT_DEPTH) \
+A_PANEL ?= 0
+DMA = --a-panel $(A_PANEL) --input-depth $(INPUT_DEPTH) --output-depth $(OUTPUT_DEPTH) \
       --read-limit $(MAX_READ_OUTSTANDING) --write-limit $(MAX_WRITE_OUTSTANDING)
 CONFIG = --a-bits $(A_BITS) --b-bits $(B_BITS) --rows $(ROWS)
 

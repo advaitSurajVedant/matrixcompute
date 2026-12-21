@@ -14,7 +14,7 @@
 <rect x="0" y="0" width="1320" height="1010" rx="0" fill="#0e1622" stroke="none" stroke-width="1.5"/>
 <text x="36" y="48" font-size="34" fill="#f4f8fe" font-weight="700" text-anchor="start">Tile scheduling and buffers</text>
 <text x="1284" y="44" font-size="18" fill="#88bcff" font-weight="700" text-anchor="end">02   /   BUFFER OWNERSHIP</text>
-<text x="36" y="82" font-size="20" fill="#b8cadd" font-weight="400" text-anchor="start">matrix_scheduler.sv reserves a slot on A. The core waits for output space only when C is ready.</text>
+<text x="36" y="82" font-size="20" fill="#b8cadd" font-weight="400" text-anchor="start">matrix_scheduler.sv reserves on A by default. A panel hit reserves on B and skips the A request.</text>
 <path d="M36 105H1284" fill="none" stroke="#36485e" stroke-width="1.6"/>
 <text x="36" y="150" font-size="23" fill="#f4f8fe" font-weight="700" text-anchor="start" class="mono">rtl/processor/matrix_input_fifo.sv</text>
 <text x="1284" y="149" font-size="19" fill="#64e5cf" font-weight="700" text-anchor="end">8 slots × 384 B  ·  W4A8</text>
@@ -27,7 +27,7 @@
 <rect x="478" y="173" width="4" height="110" rx="0" fill="#64e5cf" stroke="none" stroke-width="1.5"/>
 <text x="496" y="204" font-size="22" fill="#64e5cf" font-weight="700" text-anchor="start">2   Fill by read ID</text>
 <text x="496" y="234" font-size="19" fill="#f4f8fe" font-weight="400" text-anchor="start">Store each 64 B read beat</text>
-<text x="496" y="259" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">Ready after all six beats</text>
+<text x="496" y="259" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">6 beats, or 2 on a panel hit</text>
 <rect x="934" y="173" width="350" height="110" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
 <rect x="934" y="173" width="4" height="110" rx="0" fill="#ffc079" stroke="none" stroke-width="1.5"/>
 <text x="952" y="204" font-size="22" fill="#ffc079" font-weight="700" text-anchor="start">3   Dispatch</text>
@@ -50,7 +50,7 @@
 <text x="1002" y="333" font-size="18" fill="#88bcff" font-weight="700" text-anchor="middle">B beat 1</text>
 <rect x="1095" y="302" width="189" height="48" rx="3" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
 <text x="1189" y="333" font-size="18" fill="#b8cadd" font-weight="700" text-anchor="middle">82 bits of tags</text>
-<text x="36" y="386" font-size="19" fill="#b8cadd" font-weight="400" text-anchor="start">The oldest pair leaves first. When the FIFO is full, the scheduler can still send B for a reserved slot.</text>
+<text x="36" y="386" font-size="19" fill="#b8cadd" font-weight="400" text-anchor="start">Pairs leave in order. Optional A panel (K ≤ 64) fills at dispatch of the first column. Later columns read it in K order.</text>
 <path d="M36 416H1284" fill="none" stroke="#36485e" stroke-width="1.6"/>
 <text x="36" y="460" font-size="23" fill="#f4f8fe" font-weight="700" text-anchor="start" class="mono">rtl/processor/matrix_output_fifo.sv</text>
 <text x="1284" y="459" font-size="19" fill="#ffc079" font-weight="700" text-anchor="end">1 slot × 1,024 B  ·  16 rows</text>

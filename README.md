@@ -33,7 +33,7 @@ The processor runs one command at a time. Reads, computation and writes can over
 | [Write back](docs/diagrams/dma.svg) | The output FIFO masks padding. An intermediate slot frees when both address and data are accepted. The writer counts replies across tiles. After all replies succeed, the processor reads back the final 64 bytes before DONE. |
 | [Two-tile trace](docs/diagrams/command.svg) | At clock 79 the FIFO captures C0 and the core takes the first pair for C1. All 16 C0 write beats overlap C1 issue. The job takes 170 BUSY clocks. |
 
-For `17×35 × 35×33`, the six C tiles each consume three pairs with `valid_k = 16, 16, 3`. Only one lane of the bottom-right tile survives cropping. The processor fetches 18 pairs and writes six tiles. Without an operand cache, that means reading 6,912 bytes for 2,688 bytes of distinct padded inputs.
+For `17×35 × 35×33`, the six C tiles each consume three pairs with `valid_k = 16, 16, 3`. Only one lane of the bottom-right tile survives cropping. The processor fetches 18 pairs and writes six tiles. The default reads 6,912 bytes for 2,688 bytes of distinct padded inputs. [Optional A reuse](BUILD.md#shape-traffic-and-host-benchmarks) cuts this to 3,840 bytes. With three idle clocks between read beats, the direct core drops from 463 to 303 BUSY clocks. Ideal memory still takes 272.
 
 ## Sizing and performance
 

@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import tempfile
+import time
 from functools import partial
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass
@@ -26,6 +27,7 @@ class Build:
     read_limit: int = 16
     write_limit: int = 24
     converters: int = 16
+    a_panel: int = 0
 
 
 @dataclass(frozen=True)
@@ -43,6 +45,11 @@ class Job:
 
 
 def cases():
+    for panel in (0, 1):
+        for job in (Job(17,35,33), Job(17,35,33,read_gap=3),
+                    Job(17,35,33,read_delay=64,write_delay=96),
+                    Job(1,64,32,split_a=True), Job(1,65,32)):
+            yield "panel", Build(a_panel=panel), job
     for count in (16,32,64,256):
         yield "converters", Build(converters=count), Job(m=17,k=35,n=33,packed=True)
     for core in CORES:
@@ -95,7 +102,7 @@ def invoke(cmd):
 def compile_build(build, folder):
     name = "_".join(map(str, asdict(build).values()))
     binary = Path(folder) / (name + ".vvp")
-    params = dict(CONVERTERS=build.converters, CORE=CORES[build.core], ROWS=build.rows,
+    params = dict(A_PANEL=build.a_panel, CONVERTERS=build.converters, CORE=CORES[build.core], ROWS=build.rows,
                   INPUT_DEPTH=build.input_depth, OUTPUT_DEPTH=build.output_depth,
                   MAX_READ_OUTSTANDING=build.read_limit, MAX_WRITE_OUTSTANDING=build.write_limit)
     invoke(["iverilog", "-g2012", "-s", TOP, "-o", binary,
@@ -106,14 +113,17 @@ def compile_build(build, folder):
 def measure(binary, build, job):
     args = [f"+{key}" if isinstance(value, bool) else f"+{key}={value}"
             for key, value in asdict(job).items() if value is not False]
+    start = time.monotonic()
     output = invoke(["vvp", "-n", binary, "+profile", *args])
+    seconds = round(time.monotonic() - start, 4)
     stats = {k: int(v) for k, v in re.findall(r"(\w+)=(\d+)", output) if k not in ("wide", "shift")}
     mt, kt, nt = ((v+15)//16 for v in (job.m, job.k, job.n))
     tiles = mt*nt
     digits = 2 if build.core == "exact" else 1
     groups = (job.m + build.rows - 1) // build.rows
+    a_tiles = mt*kt if build.a_panel and kt <= 4 else tiles*kt
     expected = dict(issue=groups*nt*job.k*digits,
-                    reads=tiles*kt*6+1, writes=tiles*(4 if job.packed else 16))
+                    reads=a_tiles*4+tiles*kt*2+1, writes=tiles*(4 if job.packed else 16))
     if any(stats.get(k) != v for k, v in expected.items()) or "peak_output" not in stats:
         raise SystemExit(f"Unexpected issue or transfer counts for {build} {job}: {output}")
     if stats["peak_input"] > build.input_depth or stats["peak_output"] > build.output_depth:
@@ -130,7 +140,11 @@ def measure(binary, build, job):
     macs = job.m*job.k*job.n
     actual = (stats["reads"]-1)*64
     unique = kt*(mt*256 + nt*128)
+    startup = stats["first_issue"] - 1
+    drain = stats["last_result"] - startup - stats["issue"] - stats["input_wait"] - stats["between_tiles"] - stats["output_wait"]
     return dict(**asdict(build), **asdict(job), **stats,
+                simulation_s=seconds, startup=startup, drain=drain,
+                operand_bytes=actual, output_bytes=stats["writes"]*64,
                 useful_macs_per_clock=round(macs/stats["busy"], 3),
                 useful_lane_pct=round(100*job.m*job.n/(16*build.rows*groups*nt), 2),
                 duplicate_read_bytes=actual-unique, tail=stats["busy"]-stats["last_result"])

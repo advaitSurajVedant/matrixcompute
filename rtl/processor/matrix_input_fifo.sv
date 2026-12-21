@@ -1,13 +1,13 @@
 `timescale 1ns/1ps
 `default_nettype none
 
-// Reserve on the A request. Any bank may fill first, but only the oldest
+// Reserve on the first request. Any bank may fill first, but only the oldest
 // complete pair can leave. Per-slot beat counts avoid a separate reorder RAM.
 module matrix_input_fifo #(
-    parameter integer A_BITS = 8, B_BITS = 4, INPUT_DEPTH = 8,
+    parameter integer A_BITS = 8, B_BITS = 4, INPUT_DEPTH = 8, A_PANEL = 0,
     localparam integer PTR = INPUT_DEPTH > 1 ? $clog2(INPUT_DEPTH) : 1
 ) (
-    input  wire clk, rst,
+    input  wire clk, rst, reuse_a,
     output wire space,
     input  wire push,
     input  wire [63:0] dest,
@@ -34,6 +34,27 @@ module matrix_input_fifo #(
     logic [81:0] metadata [0:INPUT_DEPTH-1];
     logic [2:0] arrived [0:INPUT_DEPTH-1];
 
+    wire [256*A_BITS-1:0] fresh;
+    wire hit = A_PANEL && reuse_a;
+    if (A_PANEL) begin : cache
+        // The first column fills A at pop, in K order. All later consumers
+        // pop before the next row can overwrite it, even with reordered R.
+        logic [256*A_BITS-1:0] panel [0:3];
+        logic [INPUT_DEPTH-1:0] cached;
+        logic [1:0] index;
+        assign a_tile = cached[head] ? panel[index] : fresh;
+        always_ff @(posedge clk) begin
+            if (push) cached[reserve_ptr] <= hit;
+            if (rst) index <= 0;
+            else if (pop) begin
+                if (!cached[head]) panel[index] <= fresh;
+                index <= last_k ? 0 : index + 1'b1;
+            end
+        end
+    end else begin : bypass
+        assign a_tile = fresh;
+    end
+
     assign space = used < INPUT_DEPTH;
     assign pair_valid = full[head];
     assign {pair_dest, first_k, last_k, pair_final, valid_k, pair_rows, pair_cols} = metadata[head];
@@ -43,7 +64,7 @@ module matrix_input_fifo #(
         always_ff @(posedge clk)
             if (data_valid && data_bank == s) words[data_slot] <= data;
         if (s < A_BITS/2) begin : operand_a
-            assign a_tile[512*s +: 512] = words[head];
+            assign fresh[512*s +: 512] = words[head];
         end else begin : operand_b
             assign b_tile[512*(s-A_BITS/2) +: 512] = words[head];
         end
@@ -61,7 +82,7 @@ module matrix_input_fifo #(
             full <= 0;
         end else begin
             if (push) begin
-                arrived[reserve_ptr] <= 0;
+                arrived[reserve_ptr] <= hit ? A_BITS/2 : 0;
                 metadata[reserve_ptr] <= {dest, is_first, is_last, final_tile,
                                           k_count, row_count, col_count};
                 reserve_ptr <= next_slot(reserve_ptr);

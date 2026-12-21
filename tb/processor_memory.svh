@@ -11,16 +11,22 @@ logic stall_ar, stall_aw, stall_w;
 // Each burst pays its own response delay. Waiting on one burst does not
 // prevent the next address from being accepted.
 integer read_due [0:511], write_due [0:511];
-integer next_read, next_write;
+integer next_read, next_write, logical_beat;
 task automatic enqueue_read;
     integer p, beat, i, j, t, size, offset;
     logic [63:0] addr;
     begin
-        p = requested / ((A_BYTES+B_BYTES)/64);
-        beat = requested % ((A_BYTES+B_BYTES)/64);
+        p = logical_beat / ((A_BYTES+B_BYTES)/64);
+        beat = logical_beat % ((A_BYTES+B_BYTES)/64);
         i = p / check_depth / check_cols;
         j = (p / check_depth) % check_cols;
         t = p % check_depth;
+        // Skip cached A only in the expected address stream. requested counts
+        // physical beats, including every page fragment and the fence.
+        if (A_PANEL && check_depth <= 4 && j != 0 && beat == 0) begin
+            beat = A_BYTES/64;
+            logical_beat = logical_beat + beat;
+        end
         size = m_axi_arlen + 1;
         if (p == pair_count) begin
             addr = C + 64*(output_beats-1);
@@ -44,6 +50,7 @@ task automatic enqueue_read;
             read_due[requested] = cycles + read_delay;
             read_addr[requested] = addr + offset*64;
             read_last[requested] = offset == size-1;
+            logical_beat = logical_beat + 1;
             requested = requested + 1;
         end
         ar_count = ar_count+1;
@@ -103,7 +110,7 @@ wire hold_for_second = fail_write == 0 && (late_fault || output_beats == 16) &&
 
 always @(posedge clk) begin : memory
     if (rst || dut.start) begin
-        requested = 0; addressed = 0; reads = 0; writes = 0;
+        logical_beat = 0; requested = 0; addressed = 0; reads = 0; writes = 0;
         aw_count = 0; w_count = 0; b_count = 0; checked_w = 0;
         inflight = 0; peak_reads = 0; peak_writes = 0;
         busy_clocks = 0; issue_clocks = 0; first_result = 0;

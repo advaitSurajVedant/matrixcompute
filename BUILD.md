@@ -62,6 +62,7 @@ Use `wide=True` for INT32 throughout sizing, submission, unpacking and checking.
 | `CORE` | 0 exact log, 1 direct log, 2 standard. Use names with Make. | `exact` |
 | `A_BITS`, `B_BITS` | Independently 4 or 8, signed two's complement | 8, 4 |
 | `ROWS` | 1, 2, 4, 8 or 16 physical rows × 16 columns | 16 |
+| `A_PANEL` | 1 enables four cached A tiles for K ≤ 64, otherwise normal DMA | 0 |
 | `CONVERTERS` | RTL parameter for parallel requantizers, powers of two from 16 to 256 | 16 |
 | `INPUT_DEPTH` | Reserved or ready A/B pairs | 8 |
 | `OUTPUT_DEPTH` | C tile slots, 1 KiB each | 1 |
@@ -131,6 +132,7 @@ Run `make diagnose JOBS=3` for the W4A8 sweeps or `make diagnose GROUP=writes` f
 
 | Group | Question it isolates |
 | --- | --- |
+| `panel` | Compare A reuse with normal reads, including the K=64/65 boundary |
 | `converters` | How does parallel requantization affect the packed rectangle? |
 | `vector`, `partial` | How many row groups can the processor skip at M=1 or M=21? |
 | `core`, `rows` | How much do the arithmetic path and physical row count change job time? |
@@ -146,10 +148,12 @@ The diagnostic table reports BUSY clocks. **In** combines missed input handoffs 
 
 The processor passes the valid row count with each pair. It issues `ceil(valid_rows / ROWS)` groups. Unissued sums are stale, so the output FIFO always masks invalid rows. Standalone comparison and UVM drive 16 valid rows to check every padded lane. Yosys 0.23 `synth -top tile_issue` with direct W4A8 and one physical row grew from 6,164 to 6,178 generic cells. With 16 rows it stayed at 6,044. All five row counts retained 13 logic levels in `ltp -noff`.
 
-Run `python3 -m bench.traffic` to check 20 small RTL profiles and generate `build/diagnostics/traffic_model.csv`. The [event model](bench/traffic.py) assumes aligned direct W4A8, default buffer sizes and ordered responses. It tracks input reservations, beat spacing, tile release, write credits and the readback fence. The large shapes and hypothetical changes below are model estimates.
+Run `python3 -m bench.traffic` to check 20 small RTL profiles and generate `build/diagnostics/traffic_model.csv`. The [event model](bench/traffic.py) assumes aligned direct W4A8, default buffer sizes and ordered responses. It tracks input reservations, beat spacing, tile release, write credits and the readback fence. The large shapes, B caching and full drain overlap below are model estimates.
 
 - For M=1, K=N=4096, all five arrays take 1,049,888 ideal clocks. One row uses all its lanes. Sixteen rows also handle M=16 in that time and M=128 in 8,398,880 clocks. Raising N to 11008 takes 2,821,520 clocks at M=1 or 16 on the full array.
-- For the six-tile rectangle, caching A across columns needs 768 B of panel data. Caching B across rows needs 1,152 B. They separately cut reads from 6,912 B to 3,840 B or 5,760 B, together to 2,688 B. All retain 272 ideal and 496 delayed clocks. At three idle clocks per read beat, A reuse cuts 463 clocks to 303. This assumes hits can fill slots without contention, excluding extra ports and buffering. At K=4096 an A panel alone needs 64 KiB.
+- `make diagnose GROUP=panel` measures actual RTL. With `A_PANEL=1`, the first column stores each A block on FIFO pop. Later columns reserve slots with A already credited. Ordered dispatch ensures that all hits follow the fill and precede replacement by the next row. No cache entry survives logically into another command. K above 64 takes the normal path. Run `make golden CORE=direct A_PANEL=1` to check reordered responses.
+- The rectangle uses 768 B of a 1 KiB panel. Reads fall from 6,912 B to 3,840 B. Ideal and delayed runs retain 272 and 496 clocks. With three idle clocks per read beat, A reuse cuts 463 clocks to 303. Isolated FIFO mapping grew from 124 to 2,206 logic LUTs and 228 to 375 RAM32M16 primitives, so this is opt-in.
+- A modeled B cache (1,152 B) alone would reduce reads to 5,760 B, or 2,688 B with both panels. The model assumes sufficient ports. At K=4096 an A panel alone would need 64 KiB.
 - Full overlap of the five intermediate drains would cut 272 clocks to 247, with no gain at that slow read rate. It would require preserving destination metadata and protecting the previous result if writes stall. The RTL keeps the current handoff.
 - Direct consumes 24 B per clock on full tiles, exact 12. Three idle clocks per beat supply 16. Additional FIFO entries only postpone direct starvation.
 

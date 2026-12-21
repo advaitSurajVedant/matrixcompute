@@ -12,7 +12,7 @@ module matrix_address #(
     input  wire [3:0] m_tail, n_tail, k_tail,
     output logic valid,
     output logic [63:0] src_a, src_b, dest,
-    output wire first_k, last_k, final_tile,
+    output wire later_column, first_k, last_k, final_tile,
     output wire [4:0] valid_k, valid_rows, valid_cols
 );
     localparam integer A_BYTES = 32 * A_BITS;
@@ -22,6 +22,7 @@ module matrix_address #(
 
     wire last_row = i == rows - 1'b1;
     wire last_col = j == cols - 1'b1;
+    assign later_column = j != 0;
     assign first_k = p == 0;
     assign last_k = p == depth - 1'b1;
     assign final_tile = last_row && last_col;

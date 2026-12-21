@@ -5,7 +5,7 @@
 // golden model checks the resulting memory, independent of DMA or issue order.
 module tb_matrix_replay #(
     parameter integer A_BITS = 8, B_BITS = 4, CORE = 0, ROWS = 16,
-    parameter integer INPUT_DEPTH = 8, OUTPUT_DEPTH = 1,
+    parameter integer A_PANEL = 0, INPUT_DEPTH = 8, OUTPUT_DEPTH = 1,
     parameter integer MAX_READ_OUTSTANDING = 16, MAX_WRITE_OUTSTANDING = 24
 );
     logic clk = 0, rst = 1;
@@ -70,7 +70,7 @@ module tb_matrix_replay #(
 
     matrix_processor #(
         .A_BITS(A_BITS), .B_BITS(B_BITS), .CORE(CORE), .ROWS(ROWS),
-        .INPUT_DEPTH(INPUT_DEPTH), .OUTPUT_DEPTH(OUTPUT_DEPTH),
+        .A_PANEL(A_PANEL), .INPUT_DEPTH(INPUT_DEPTH), .OUTPUT_DEPTH(OUTPUT_DEPTH),
         .MAX_READ_OUTSTANDING(MAX_READ_OUTSTANDING),
         .MAX_WRITE_OUTSTANDING(MAX_WRITE_OUTSTANDING)
     ) dut (.*);
