@@ -5,7 +5,8 @@
 // Issue each K slice, accumulate retiring terms by their tags, then return
 // one C tile. Accepting C frees the accumulator for the next reduction.
 module matrix_multiply #(
-    parameter integer A_BITS = 8, B_BITS = 4, CORE = 0, ROWS = 16
+    parameter integer A_BITS = 8, B_BITS = 4, CORE = 0, ROWS = 16,
+    parameter integer CONVERTERS = 16
 ) (
     input  wire clk, rst,
     output wire present,
@@ -16,7 +17,7 @@ module matrix_multiply #(
     input  wire [256*A_BITS-1:0] a_tile,
     input  wire [256*B_BITS-1:0] b_tile,
     input  wire first_k, last_k,
-    input  wire [4:0] valid_k,
+    input  wire [4:0] valid_k, valid_rows,
     output wire out_valid,
     input  wire out_ready,
     output wire [8191:0] c_tile
@@ -46,7 +47,7 @@ module matrix_multiply #(
     tile_issue #(.A_BITS(A_BITS), .B_BITS(B_BITS), .CORE(CORE), .ROWS(ROWS)) schedule (
         .clk(clk), .rst(rst), .in_valid(in_valid), .in_ready(in_ready),
         .a_tile(a_tile), .b_tile(b_tile), .first_k(first_k), .last_k(last_k),
-        .valid_k(valid_k), .consumed(out_valid && out_ready),
+        .valid_k(valid_k), .valid_rows(valid_rows), .consumed(out_valid && out_ready),
         .issue(issue), .a_col(a_col), .b_row(b_row), .part(part), .tag(issue_tag)
     );
     matrix_array #(.A_BITS(A_BITS), .B_BITS(B_BITS), .CORE(CORE), .ROWS(ROWS)) array (
@@ -58,7 +59,7 @@ module matrix_multiply #(
         .clk(clk), .rst(rst), .retire(retire), .tag(retire_tag),
         .terms(terms), .sums(sums)
     );
-    tile_result #(.A_BITS(A_BITS)) result (
+    tile_result #(.A_BITS(A_BITS), .CONVERTERS(CONVERTERS)) result (
         .clk(clk), .rst(rst), .complete(retire && retire_tag[4]),
         .wide_out(wide), .shift(scale_shift), .sums(sums),
         .out_valid(out_valid), .out_ready(out_ready), .c_tile(c_tile)

@@ -25,7 +25,7 @@ module tb_benchmark #(
     ) dut (
         .clk(clk), .rst(rst), .present(present), .wide_out(1'b1), .shift(5'd0),
         .in_valid(in_valid), .in_ready(in_ready), .a_tile(a_tile), .b_tile(b_tile),
-        .first_k(first_k), .last_k(last_k), .valid_k(valid_k),
+        .valid_rows(5'd16), .first_k(first_k), .last_k(last_k), .valid_k(valid_k),
         .out_valid(out_valid), .out_ready(out_ready), .c_tile(c_tile)
     );
 

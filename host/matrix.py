@@ -145,14 +145,16 @@ def submit(read32, write32, a_addr, b_addr, c_addr, m, n, k, bits=A_BITS, wide=F
     write32(CONTROL, START)
 
 
-def wait(read32, timeout_s=60.0):
-    """Poll for completion. Choose a timeout appropriate for the job size.
+def wait(read32, timeout_s=60.0, *, spin_reads=0):
+    """Poll for completion, retrying spin_reads times before sleeping.
 
     A software timeout does not cancel the job. After a timeout or fault, keep
     DMA mappings live until the device is quiescent before reusing any buffers.
     """
     if not math.isfinite(timeout_s) or timeout_s < 0:
         raise ValueError("Expected a finite, nonnegative timeout")
+    if type(spin_reads) is not int or spin_reads < 0:
+        raise ValueError("Expected a nonnegative integer spin count")
     deadline = time.monotonic() + timeout_s
     while True:
         status = read32(STATUS)
@@ -163,4 +165,7 @@ def wait(read32, timeout_s=60.0):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise TimeoutError("Matrix processor did not complete in time")
-        time.sleep(min(0.001, remaining))
+        if spin_reads:
+            spin_reads -= 1
+        else:
+            time.sleep(min(0.001, remaining))

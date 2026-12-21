@@ -95,7 +95,8 @@ def golden_test(args):
     params = [f"-P{top}.{k}={v}" for k, v in config.items()]
     run("iverilog", "-g2012", "-Wall", "-s", top, *params, "-o", folder / "test.vvp",
         *PROCESSOR, f"tb/{top}.sv")
-    run("vvp", "-n", "test.vvp", cwd=folder)
+    stalls = [f"+stall_seed={args.seed}"] if args.extra_jobs else []
+    run("vvp", "-n", "test.vvp", *stalls, cwd=folder)
     replay.check(folder, expected)
 
 
@@ -139,7 +140,11 @@ def main():
     parser.add_argument("--read-delay", type=int, default=0, help="extra AR to R clocks in profile")
     parser.add_argument("--write-delay", type=int, default=0, help="extra write response clocks in profile")
     parser.add_argument("--trace", action="store_true", help="trace per-cycle activity in profile")
+    parser.add_argument("--extra-jobs", type=int, default=0, help="additional randomized golden jobs")
+    parser.add_argument("--seed", type=int, default=42, help="golden data and AXI stall seed")
     args = parser.parse_args()
+    if args.extra_jobs < 0 or not 1 <= args.seed < 2**31 or (args.extra_jobs and args.action != "golden"):
+        parser.error("Use golden with nonnegative --extra-jobs and a positive signed 32-bit seed")
     if min(args.read_delay, args.write_delay) < 0:
         parser.error("Response delays must be nonnegative")
     if min(args.input_depth, args.output_depth, args.read_limit, args.write_limit) < 1:

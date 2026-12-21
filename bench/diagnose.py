@@ -5,6 +5,8 @@ import csv
 import os
 import re
 import subprocess
+import tempfile
+from functools import partial
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -23,6 +25,7 @@ class Build:
     output_depth: int = 1
     read_limit: int = 16
     write_limit: int = 24
+    converters: int = 16
 
 
 @dataclass(frozen=True)
@@ -40,10 +43,14 @@ class Job:
 
 
 def cases():
+    for count in (16,32,64,256):
+        yield "converters", Build(converters=count), Job(m=17,k=35,n=33,packed=True)
     for core in CORES:
         yield "core", Build(core=core), Job(k=64)
     for rows in (1, 2, 4, 8, 16):
         yield "rows", Build(rows=rows), Job(k=32)
+        yield "vector", Build(rows=rows), Job(m=1, k=32)
+        yield "partial", Build(rows=rows), Job(m=21, k=35, n=33, packed=True)
     for axis, sizes in (("m", (1, 15, 16, 17)), ("n", (15, 16, 17)), ("k", (1, 15, 16, 17, 64))):
         for size in sizes:
             yield "edge_" + axis, Build(), Job(**{axis: size})
@@ -85,10 +92,10 @@ def invoke(cmd):
     return result.stdout
 
 
-def compile_build(build):
+def compile_build(build, folder):
     name = "_".join(map(str, asdict(build).values()))
-    binary = OUT / (name + ".vvp")
-    params = dict(CORE=CORES[build.core], ROWS=build.rows,
+    binary = Path(folder) / (name + ".vvp")
+    params = dict(CONVERTERS=build.converters, CORE=CORES[build.core], ROWS=build.rows,
                   INPUT_DEPTH=build.input_depth, OUTPUT_DEPTH=build.output_depth,
                   MAX_READ_OUTSTANDING=build.read_limit, MAX_WRITE_OUTSTANDING=build.write_limit)
     invoke(["iverilog", "-g2012", "-s", TOP, "-o", binary,
@@ -104,7 +111,8 @@ def measure(binary, build, job):
     mt, kt, nt = ((v+15)//16 for v in (job.m, job.k, job.n))
     tiles = mt*nt
     digits = 2 if build.core == "exact" else 1
-    expected = dict(issue=tiles*job.k*digits*(16//build.rows),
+    groups = (job.m + build.rows - 1) // build.rows
+    expected = dict(issue=groups*nt*job.k*digits,
                     reads=tiles*kt*6+1, writes=tiles*(4 if job.packed else 16))
     if any(stats.get(k) != v for k, v in expected.items()) or "peak_output" not in stats:
         raise SystemExit(f"Unexpected issue or transfer counts for {build} {job}: {output}")
@@ -124,7 +132,7 @@ def measure(binary, build, job):
     unique = kt*(mt*256 + nt*128)
     return dict(**asdict(build), **asdict(job), **stats,
                 useful_macs_per_clock=round(macs/stats["busy"], 3),
-                useful_lane_pct=round(100*job.m*job.n/(256*tiles), 2),
+                useful_lane_pct=round(100*job.m*job.n/(16*build.rows*groups*nt), 2),
                 duplicate_read_bytes=actual-unique, tail=stats["busy"]-stats["last_result"])
 
 
@@ -133,8 +141,8 @@ def run(selected, workers):
     configs = dict.fromkeys(build for _, build, _ in selected)
     pairs = dict.fromkeys((build, job) for _, build, job in selected)
     print(f"{len(configs)} builds, {len(pairs)} simulations, {workers} workers", flush=True)
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        binaries = dict(zip(configs, pool.map(compile_build, configs)))
+    with tempfile.TemporaryDirectory(dir=OUT) as folder, ThreadPoolExecutor(max_workers=workers) as pool:
+        binaries = dict(zip(configs, pool.map(partial(compile_build, folder=folder), configs)))
         pending = {pool.submit(measure, binaries[b], b, j): (b, j) for b, j in pairs}
         results = {}
         for i, task in enumerate(as_completed(pending), 1):

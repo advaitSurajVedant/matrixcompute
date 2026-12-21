@@ -9,7 +9,8 @@ module tb_matrix_processor #(
     parameter integer CORE = 0,
     parameter integer ROWS = 16,
     parameter integer INPUT_DEPTH = 8, OUTPUT_DEPTH = 1,
-    parameter integer MAX_READ_OUTSTANDING = 16, MAX_WRITE_OUTSTANDING = 24
+    parameter integer MAX_READ_OUTSTANDING = 16, MAX_WRITE_OUTSTANDING = 24,
+    parameter integer CONVERTERS = 16
 );
     localparam integer A_BYTES = 32*A_BITS;
     localparam integer B_BYTES = 32*B_BITS;
@@ -42,7 +43,7 @@ module tb_matrix_processor #(
     logic [15:0] read_id [0:511];
     logic m_axi_rlast;
     matrix_processor #(
-        .A_BITS(A_BITS), .B_BITS(B_BITS), .CORE(CORE), .ROWS(ROWS),
+        .A_BITS(A_BITS), .B_BITS(B_BITS), .CORE(CORE), .ROWS(ROWS), .CONVERTERS(CONVERTERS),
         .INPUT_DEPTH(INPUT_DEPTH), .OUTPUT_DEPTH(OUTPUT_DEPTH),
         .MAX_READ_OUTSTANDING(MAX_READ_OUTSTANDING), .MAX_WRITE_OUTSTANDING(MAX_WRITE_OUTSTANDING)
     ) dut (.*);
@@ -359,6 +360,16 @@ module tb_matrix_processor #(
                 demo_c[2] !== 19 || demo_c[3] !== -64) $fatal(1, "Demo mismatch");
             $finish;
         end
+        // Reset the processor and memory model together during a live reduction.
+        launch(16,16,64,A,C,1);
+        while (!dut.multiply.issue) tick();
+        repeat (3) tick();
+        rst = 1;
+        tick();
+        rst = 0;
+        read_reg(4,value);
+        if (value !== 8 || dut.out_valid || m_axi_arvalid || m_axi_awvalid || m_axi_wvalid)
+            $fatal(1, "Stale status or DMA after active reset");
         run_job(17,33,35,0,4,0);
         run_job(17,33,35,1,0,0);
         run_job(9,11,7,0,0,0);

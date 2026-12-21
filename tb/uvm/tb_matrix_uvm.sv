@@ -18,7 +18,7 @@ module tb_matrix_uvm;
         .wide_out(bus.wide_out), .shift(bus.shift),
         .in_valid(bus.in_valid), .in_ready(bus.in_ready),
         .a_tile(bus.a_tile), .b_tile(bus.b_tile),
-        .first_k(bus.first_k), .last_k(bus.last_k), .valid_k(bus.valid_k),
+        .valid_rows(5'd16), .first_k(bus.first_k), .last_k(bus.last_k), .valid_k(bus.valid_k),
         .out_valid(bus.out_valid), .out_ready(bus.out_ready), .c_tile(bus.c_tile)
     );
 

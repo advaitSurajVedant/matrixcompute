@@ -62,6 +62,7 @@ Use `wide=True` for INT32 throughout sizing, submission, unpacking and checking.
 | `CORE` | 0 exact log, 1 direct log, 2 standard. Use names with Make. | `exact` |
 | `A_BITS`, `B_BITS` | Independently 4 or 8, signed two's complement | 8, 4 |
 | `ROWS` | 1, 2, 4, 8 or 16 physical rows × 16 columns | 16 |
+| `CONVERTERS` | RTL parameter for parallel requantizers, powers of two from 16 to 256 | 16 |
 | `INPUT_DEPTH` | Reserved or ready A/B pairs | 8 |
 | `OUTPUT_DEPTH` | C tile slots, 1 KiB each | 1 |
 | `MAX_READ_OUTSTANDING` | Tagged reads in flight | 16 |
@@ -130,6 +131,8 @@ Run `make diagnose JOBS=3` for the W4A8 sweeps or `make diagnose GROUP=writes` f
 
 | Group | Question it isolates |
 | --- | --- |
+| `converters` | How does parallel requantization affect the packed rectangle? |
+| `vector`, `partial` | How many row groups can the processor skip at M=1 or M=21? |
 | `core`, `rows` | How much do the arithmetic path and physical row count change job time? |
 | `edge_m`, `edge_n`, `edge_k`, `reuse` | Which shapes waste lanes or fetch the same bytes again? |
 | `page` | Does a 4 KiB split add exactly one burst without changing the result? |
@@ -138,6 +141,21 @@ Run `make diagnose JOBS=3` for the W4A8 sweeps or `make diagnose GROUP=writes` f
 | `pack`, `pack_slow`, `pack_many` | When do fewer writes repay 16 clocks of conversion? |
 
 The diagnostic table reports BUSY clocks. **In** combines missed input handoffs within and between C tiles. **Out** counts clocks a completed result waits for space. **Overlap** counts write beats during issue. **Lane%** measures useful spatial lanes per issue. **Reread bytes** counts duplicate input bytes across both operands. CSV `tail` runs from the last capture through completion. Counts can overlap.
+
+### Shape, traffic and host benchmarks
+
+The processor passes the valid row count with each pair. It issues `ceil(valid_rows / ROWS)` groups. Unissued sums are stale, so the output FIFO always masks invalid rows. Standalone comparison and UVM drive 16 valid rows to check every padded lane. Yosys 0.23 `synth -top tile_issue` with direct W4A8 and one physical row grew from 6,164 to 6,178 generic cells. With 16 rows it stayed at 6,044. All five row counts retained 13 logic levels in `ltp -noff`.
+
+Run `python3 -m bench.traffic` to check 20 small RTL profiles and generate `build/diagnostics/traffic_model.csv`. The [event model](bench/traffic.py) assumes aligned direct W4A8, default buffer sizes and ordered responses. It tracks input reservations, beat spacing, tile release, write credits and the readback fence. The large shapes and hypothetical changes below are model estimates.
+
+- For M=1, K=N=4096, all five arrays take 1,049,888 ideal clocks. One row uses all its lanes. Sixteen rows also handle M=16 in that time and M=128 in 8,398,880 clocks. Raising N to 11008 takes 2,821,520 clocks at M=1 or 16 on the full array.
+- For the six-tile rectangle, caching A across columns needs 768 B of panel data. Caching B across rows needs 1,152 B. They separately cut reads from 6,912 B to 3,840 B or 5,760 B, together to 2,688 B. All retain 272 ideal and 496 delayed clocks. At three idle clocks per read beat, A reuse cuts 463 clocks to 303. This assumes hits can fill slots without contention, excluding extra ports and buffering. At K=4096 an A panel alone needs 64 KiB.
+- Full overlap of the five intermediate drains would cut 272 clocks to 247, with no gain at that slow read rate. It would require preserving destination metadata and protecting the previous result if writes stall. The RTL keeps the current handoff.
+- Direct consumes 24 B per clock on full tiles, exact 12. Three idle clocks per beat supply 16. Additional FIFO entries only postpone direct starvation.
+
+Run `python3 -m bench.host_time` to measure Python packing, mock submission, mock polling and unpacking separately. Submission uses two reads and eleven writes. `wait(read32, spin_reads=1)` allows one immediate retry before the usual 1 ms sleeps. Default zero preserves polling behavior. Mock callbacks exclude PCIe, mapping and DMA costs.
+
+The packed rectangle took 356, 308, 284 and 266 BUSY clocks with 16, 32, 64 and 256 converters respectively. The default keeps 16. Local register enables select the destination group. This cut the isolated 16-converter formatter from 49,083 to 38,273 generic cells and 24,899 to 14,489 LUTs in Yosys 0.23 at unchanged latency. Removing the invalid-cycle output mask saved no additional mapped LUTs.
 
 Run from the repository root with Python 3.9+, Make, Icarus and Yosys.
 Simulations compile in private directories so concurrent profiles cannot truncate a running binary.
@@ -149,6 +167,8 @@ python3 run.py sim --bench array --core exact   # exhaustive W4A8, no DMA
 python3 run.py sim --bench regs                 # AXI-Lite only
 make compile CORE=direct A_BITS=8 B_BITS=4 ROWS=16
 make golden CORE=direct           # one core
+python3 run.py golden --core exact --rows 4 --extra-jobs 80 --seed 927 \
+  --input-depth 3 --output-depth 3 --read-limit 5 --write-limit 7
 make -j3 golden-all               # three independent simulations
 make test CORE=exact A_BITS=4 B_BITS=4 ROWS=4
 make profile CORE=direct TRACE=1

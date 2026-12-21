@@ -2,9 +2,9 @@
 `default_nettype none
 
 // Own the output handshake after the final product retires. Narrow mode
-// reuses 16 shifters over 16 clocks. Wide mode exposes the completed sums
+// reuses CONVERTERS shifters over 256/CONVERTERS clocks. Wide mode exposes the completed sums
 // immediately. Both paths keep the tile stable until the dispatcher accepts it.
-module tile_result #(parameter integer A_BITS = 8) (
+module tile_result #(parameter integer A_BITS = 8, CONVERTERS = 16) (
     input  wire clk, rst, complete, wide_out,
     input  wire [4:0] shift,
     input  wire [8191:0] sums,
@@ -12,20 +12,31 @@ module tile_result #(parameter integer A_BITS = 8) (
     input  wire out_ready,
     output wire [8191:0] c_tile
 );
+    localparam integer GROUPS = 256 / CONVERTERS;
+    localparam integer WIDTH = CONVERTERS * 32;
+    if (CONVERTERS < 16 || CONVERTERS > 256 || 256 % CONVERTERS != 0)
+        initial $fatal(1, "CONVERTERS must divide 256 and lie in 16..256");
     logic packing;
-    logic [3:0] row_index;
-    logic [256*A_BITS-1:0] narrow;
-    wire [16*A_BITS-1:0] next_row;
-    wire [511:0] row_values = packing ? sums[row_index*512 +: 512] : '0;
+    logic [3:0] group_index;
+    wire [256*A_BITS-1:0] narrow;
+    wire [CONVERTERS*A_BITS-1:0] converted;
+    wire [WIDTH-1:0] group_values = packing ? sums[group_index*WIDTH +: WIDTH] : '0;
     wire [8191:0] expanded;
     // Isolate the output bus while the running sums change every cycle.
     assign c_tile = out_valid ? (wide_out ? sums : expanded) : '0;
 
-    for (genvar j = 0; j < 16; j = j+1) begin : round_column
+    for (genvar j = 0; j < CONVERTERS; j = j+1) begin : round_column
         requantize #(.BITS(A_BITS)) convert (
-            .value(row_values[j*32 +: 32]), .shift(shift),
-            .result(next_row[j*A_BITS +: A_BITS])
+            .value(group_values[j*32 +: 32]), .shift(shift),
+            .result(converted[j*A_BITS +: A_BITS])
         );
+    end
+    // Decode the group once and use local enables instead of a wide variable write.
+    for (genvar r = 0; r < GROUPS; r = r+1) begin : packed_rows
+        logic [CONVERTERS*A_BITS-1:0] saved;
+        always_ff @(posedge clk)
+            if (packing && group_index == r) saved <= converted;
+        assign narrow[r*CONVERTERS*A_BITS +: CONVERTERS*A_BITS] = saved;
     end
     for (genvar i = 0; i < 256; i = i+1) begin : output_lanes
         wire signed [A_BITS-1:0] lane = narrow[i*A_BITS +: A_BITS];
@@ -38,13 +49,12 @@ module tile_result #(parameter integer A_BITS = 8) (
             out_valid <= 0;
             packing <= 0;
         end else if (complete) begin
-            row_index <= 0;
+            group_index <= 0;
             packing <= !wide_out;
             out_valid <= wide_out;
         end else if (packing) begin
-            narrow[row_index*16*A_BITS +: 16*A_BITS] <= next_row;
-            row_index <= row_index + 1'b1;
-            if (row_index == 15) begin
+            group_index <= group_index + 1'b1;
+            if (group_index == GROUPS-1) begin
                 packing <= 0;
                 out_valid <= 1;
             end

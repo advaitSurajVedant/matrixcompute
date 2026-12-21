@@ -7,7 +7,8 @@
 module matrix_processor #(
     parameter integer A_BITS = 8, B_BITS = 4, CORE = 0, ROWS = 16,
     parameter integer INPUT_DEPTH = 8, OUTPUT_DEPTH = 1,
-    parameter integer MAX_READ_OUTSTANDING = 16, MAX_WRITE_OUTSTANDING = 24
+    parameter integer MAX_READ_OUTSTANDING = 16, MAX_WRITE_OUTSTANDING = 24,
+    parameter integer CONVERTERS = 16
 ) (
     input  wire clk,
     input  wire rst,
@@ -168,10 +169,11 @@ module matrix_processor #(
         .result_addr(result_addr), .result_rows(result_rows), .result_cols(result_cols)
     );
 
-    matrix_multiply #(.A_BITS(A_BITS), .B_BITS(B_BITS), .CORE(CORE), .ROWS(ROWS)) multiply (
+    matrix_multiply #(.A_BITS(A_BITS), .B_BITS(B_BITS), .CORE(CORE), .ROWS(ROWS),
+                      .CONVERTERS(CONVERTERS)) multiply (
         .clk(clk), .rst(core_rst), .present(core_present),
         .in_valid(in_valid), .in_ready(in_ready), .a_tile(a_tile), .b_tile(b_tile),
-        .first_k(first_k), .last_k(last_k), .valid_k(valid_k),
+        .first_k(first_k), .last_k(last_k), .valid_k(valid_k), .valid_rows(pair_rows),
         .wide_out(wide_out), .shift(shift),
         .out_valid(out_valid), .out_ready(out_ready), .c_tile(c_tile)
     );

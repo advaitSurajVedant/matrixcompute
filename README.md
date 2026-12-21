@@ -64,6 +64,6 @@ Timings are clocks at `ROWS=16`. One tile uses `16×64 × 64×16` and six use th
 
 The direct-log rectangle fell from [867 clocks](https://github.com/advaitSurajVedant/matrixcompute/actions/runs/50898442254/job/157112407152) to [496](https://github.com/advaitSurajVedant/matrixcompute/actions/runs/50900038809/job/157117866988) with 64 extra read clocks and 96 extra write-response clocks. The array issued for 210 clocks with no operand or output stalls. The 224-clock difference from ideal memory is two read delays (initial fill and final readback) plus the last write delay. Extra FIFO slots cannot hide these endpoints.
 
-- **Small M.** A single row uses 6.25% of the array. For K=N=16, one row and 16 rows both take 53 clocks.
+- **Small M.** A single row uses 6.25% of the array. With 16 physical rows and K=N=16, one row and 16 rows both take 53 clocks. Smaller builds now skip wholly padded row groups. For M=1, K=32, N=16 this cuts the one-row direct processor from 549 to 69 simulated clocks, matching the 16-row build.
 - **Slow writes.** For one K=64 tile with three idle clocks between write beats, INT8 takes 114 clocks versus 146 for INT32. With ideal writes INT32 wins by four clocks.
 - **Accuracy.** Exact log splits INT8 into two signed digits. Direct log changes 934 of 4,096 signed W4A8 products. Its worst absolute dot-product error before packing is `3 × K`. Cancellation can turn an exact zero into 64 at K=192. Use [the golden model](BUILD.md#golden-model) to separate arithmetic error from packing or DMA errors.

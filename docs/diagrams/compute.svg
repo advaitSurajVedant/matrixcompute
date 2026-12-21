@@ -104,5 +104,5 @@
 <text x="660" y="903" font-size="18" fill="#f4f8fe" font-weight="400" text-anchor="middle">One row per clock via requantize.sv</text>
 <path d="M840 788H888V834H934" fill="none" stroke="#64e5cf" stroke-width="2.6" marker-end="url(#arr1)"/>
 <path d="M840 884H888V834" fill="none" stroke="#64e5cf" stroke-width="2.6"/>
-<text x="36" y="966" font-size="19" fill="#b8cadd" font-weight="400" text-anchor="start">With fewer physical rows, the issuer processes 16 / ROWS groups. The same 256 sums remain on chip.</text>
+<text x="36" y="966" font-size="19" fill="#b8cadd" font-weight="400" text-anchor="start">Issue ceil(valid rows / ROWS) groups per pair. The output FIFO masks skipped rows.</text>
 </svg>

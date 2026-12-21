@@ -53,9 +53,19 @@ module tb_matrix_replay #(
     integer aw = 0, w = 0, b = 0;
     integer wr_word [0:DEPTH-1], wr_left [0:DEPTH-1], ack_due [0:DEPTH-1];
 
-    wire m_axi_arready = !rst && elapsed%5 != 1;
-    wire m_axi_awready = !rst && aw-b < DEPTH && elapsed%7 != 2;
-    wire m_axi_wready = w != aw && elapsed%4 != 0;
+    // Sample different bits for AR, AW, W and R. Hold valid responses until accepted.
+    logic [31:0] prng;
+    logic random_stalls;
+    initial begin
+        random_stalls = $value$plusargs("stall_seed=%d", prng);
+        if (!random_stalls) prng = 1;
+    end
+    always @(negedge clk)
+        prng <= {prng[30:0], prng[31] ^ prng[21] ^ prng[1] ^ prng[0]};
+
+    wire m_axi_arready = !rst && (random_stalls ? prng[0] : elapsed%5 != 1);
+    wire m_axi_awready = !rst && aw-b < DEPTH && (random_stalls ? prng[8] : elapsed%7 != 2);
+    wire m_axi_wready = w != aw && (random_stalls ? prng[16] : elapsed%4 != 0);
     wire m_axi_bvalid = b != w && elapsed >= ack_due[b%DEPTH];
 
     matrix_processor #(
@@ -124,7 +134,7 @@ module tb_matrix_replay #(
                     chosen = id;
             end
             m_axi_rvalid <= 0;
-            if (chosen >= 0 && elapsed%6 != 3) begin
+            if (chosen >= 0 && (random_stalls ? prng[24] : elapsed%6 != 3)) begin
                 m_axi_rvalid <= 1;
                 m_axi_rid <= chosen;
                 m_axi_rdata <= mem[rd_word[chosen]];
@@ -211,6 +221,7 @@ module tb_matrix_replay #(
             written = 0;
             fenced = 0;
             job = job + 1;
+            if (job%10 == 0) $display("Replaying job %0d, %0dx%0d x %0dx%0d",job,m,k,k,n);
             mt = (m+15)/16;
             nt = (n+15)/16;
             kt = (k+15)/16;

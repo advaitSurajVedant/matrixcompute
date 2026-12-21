@@ -154,6 +154,17 @@ class HostInterface(unittest.TestCase):
         demo.run(regs.__getitem__, write, ct.addressof(page), device)
         self.assertEqual(regs[0x04], 10)
 
+    def test_bounded_poll(self):
+        from unittest.mock import patch
+        states = iter((9, 9, 9, 10))
+        with patch("host.matrix.time.sleep") as sleep:
+            wait(lambda _: next(states), spin_reads=2)
+            sleep.assert_called_once_with(0.001)
+        with self.assertRaises(ValueError):
+            wait(lambda _: 10, spin_reads=-1)
+        with self.assertRaises(TimeoutError):
+            wait(lambda _: 9, timeout_s=0, spin_reads=2)
+
     def test_poll(self):
         states = iter((9, 9, 10))
 

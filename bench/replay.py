@@ -5,7 +5,7 @@ from pathlib import Path
 from host import golden, matrix
 
 
-def cases(a_bits, b_bits):
+def cases(a_bits, b_bits, extra=0, seed=42):
     a_min, b_min = -(1 << (a_bits - 1)), -(1 << (b_bits - 1))
     yield [[1], [-1]], [[1, -1]], False, 1
     yield [[a_min], [-a_min-1]], [[b_min, -b_min-1]], False, 0
@@ -22,6 +22,15 @@ def cases(a_bits, b_bits):
         a = [[rng.randrange(a_min, -a_min) for _ in range(k)] for _ in range(m)]
         b = [[rng.randrange(b_min, -b_min) for _ in range(n)] for _ in range(k)]
         yield a, b, wide, shift
+
+    rng = random.Random(seed)
+    edges = (1, 2, 7, 15, 16, 17, 31, 32, 33)
+    for _ in range(extra):
+        m, k, n = rng.choices(edges, k=3)
+        a = [[rng.randrange(a_min, -a_min) for _ in range(k)] for _ in range(m)]
+        b = [[rng.randrange(b_min, -b_min) for _ in range(n)] for _ in range(k)]
+        wide = bool(rng.getrandbits(1))
+        yield a, b, wide, 0 if wide else rng.randrange(32)
 
 
 def expected_beats(c, bits):
@@ -41,7 +50,7 @@ def expected_beats(c, bits):
 def prepare(folder: Path, args):
     expected = []
     with (folder / "jobs.txt").open("w") as jobs, (folder / "inputs.hex").open("w") as inputs:
-        for a, b, wide, shift in cases(args.a_bits, args.b_bits):
+        for a, b, wide, shift in cases(args.a_bits, args.b_bits, args.extra_jobs, args.seed):
             job = matrix.prepare(a, b, args.a_bits, args.b_bits)
             print(job.m, job.n, job.k, (shift << 1) | wide, file=jobs)
             for raw in (job.a, job.b):

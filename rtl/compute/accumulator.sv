@@ -27,9 +27,11 @@ module accumulator #(parameter integer ROWS = 16) (
             add_group[i*32 +: 32] = prior[i*32 +: 32] + contribution[i*32 +: 32];
     endfunction
 
+    // Clear the feedback before addition so the LUT feeding each carry bit
+    // can absorb the clear mux. The first term never depends on the old bank.
     always_ff @(posedge clk) begin
         if (!rst && retire)
-            bank[group_id] <= clear ? terms : add_group(bank[group_id], terms);
+            bank[group_id] <= add_group(clear ? '0 : bank[group_id], terms);
     end
     always_comb begin
         for (integer g = 0; g < 16/ROWS; g = g+1)

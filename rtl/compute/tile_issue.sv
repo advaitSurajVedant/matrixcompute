@@ -11,7 +11,7 @@ module tile_issue #(
     input  wire clk, rst,
     input  wire in_valid, first_k, last_k,
     output wire in_ready,
-    input  wire [4:0] valid_k,
+    input  wire [4:0] valid_k, valid_rows,
     input  wire [256*A_BITS-1:0] a_tile,
     input  wire [256*B_BITS-1:0] b_tile,
     input  wire consumed,
@@ -22,7 +22,9 @@ module tile_issue #(
     output wire [1:0] part,
     output wire [5:0] tag
 );
-    localparam integer GROUPS = 16 / ROWS;
+    // Every pair supplies 1..16 valid rows. The output FIFO masks skipped rows.
+    wire [3:0] last_row = valid_rows - 5'd1;
+    logic [3:0] end_group_id;
     localparam [1:0] LAST_PART = {CORE == 0 && B_BITS == 8, CORE == 0 && A_BITS == 8};
 
     logic [256*A_BITS-1:0] a;
@@ -33,7 +35,7 @@ module tile_issue #(
 
     wire last_digit = digit == LAST_PART;
     wire end_group = last_digit && k == end_k;
-    wire end_pair = end_group && group_id == GROUPS-1;
+    wire end_pair = end_group && group_id == end_group_id;
     wire take = in_valid && in_ready;
     assign in_ready = !rst && (!waiting || consumed) &&
                       (!active || (end_pair && !last_pair));
@@ -59,6 +61,7 @@ module tile_issue #(
                 b <= b_tile;
                 first_pair <= first_k;
                 last_pair <= last_k;
+                end_group_id <= last_row >> $clog2(ROWS);
                 end_k <= valid_k - 1'b1;
                 group_id <= 0;
                 k <= 0;
