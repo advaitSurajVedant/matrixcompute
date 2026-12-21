@@ -1,11 +1,10 @@
 `timescale 1ns/1ps
 `default_nettype none
 
-// Capture a complete C tile in one clock. Only the head feeds write DMA,
-// and only its last successful write response releases that slot. The packed
-// output is a view of the same INT32 snapshot, with unused edge lanes zeroed.
+// Snapshot all rows on acceptance. Replace the head on the same clock the
+// writer releases it. Packed and wide data share storage and the edge mask.
 module matrix_output_fifo #(
-    parameter integer A_BITS = 8, OUTPUT_DEPTH = 2
+    parameter integer A_BITS = 8, OUTPUT_DEPTH = 1
 ) (
     input  wire clk, rst, wide_out,
     output wire space,
@@ -26,7 +25,7 @@ module matrix_output_fifo #(
     logic [$clog2(OUTPUT_DEPTH+1)-1:0] used;
     logic [64:0] metadata [0:OUTPUT_DEPTH-1];
 
-    assign space = used < OUTPUT_DEPTH;
+    assign space = used < OUTPUT_DEPTH || tile_done;
     assign tile_valid = used != 0;
     assign {tile_addr, tile_final} = metadata[head];
     assign tile_beats = wide_out ? 5'd16 : A_BITS/2;

@@ -2,12 +2,12 @@
 `default_nettype none
 
 // One CPU command computes A[M,K] x B[K,N]. Fetch, computation and
-// writeback run independently. Each result owns a FIFO slot from its first
-// K pair until the write DMA receives the final response for that tile.
+// writeback run independently. The core can hold one completed tile if
+// writeback stalls, so a single output snapshot is enough for overlap.
 module matrix_processor #(
     parameter integer A_BITS = 8, B_BITS = 4, CORE = 0, ROWS = 16,
-    parameter integer INPUT_DEPTH = 8, OUTPUT_DEPTH = 2,
-    parameter integer MAX_READ_OUTSTANDING = 16, MAX_WRITE_OUTSTANDING = 4
+    parameter integer INPUT_DEPTH = 8, OUTPUT_DEPTH = 1,
+    parameter integer MAX_READ_OUTSTANDING = 16, MAX_WRITE_OUTSTANDING = 16
 ) (
     input  wire clk,
     input  wire rst,
@@ -63,8 +63,8 @@ module matrix_processor #(
     output wire         m_axi_rready
 );
     if (INPUT_DEPTH < 1 || OUTPUT_DEPTH < 1 ||
-        MAX_READ_OUTSTANDING < 1 || MAX_WRITE_OUTSTANDING < 1) begin : invalid_buffers
-        initial $fatal(1, "FIFO depths and DMA limits must be positive");
+        MAX_READ_OUTSTANDING < 1 || MAX_READ_OUTSTANDING > 65536 || MAX_WRITE_OUTSTANDING < 1) begin : invalid_buffers
+        initial $fatal(1, "Positive FIFO depths and DMA limits required, with at most 65536 read IDs");
     end
 
     // Command and descriptor validation
@@ -92,14 +92,17 @@ module matrix_processor #(
         .a_stride(a_stride), .b_stride(b_stride), .fault(descriptor_fault)
     );
 
-    // A descriptor is queued and a response slot reserved on the same edge.
+    // Reserve one FIFO slot on A, advance the tile counters on B.
+    localparam integer SLOT_BITS = INPUT_DEPTH > 1 ? $clog2(INPUT_DEPTH) : 1;
+    wire [SLOT_BITS-1:0] reserve_ptr, fetch_slot, data_slot;
+    wire [2:0] fetch_bank, data_bank;
     wire address_valid, space, is_first, is_last, final_tile;
     wire [4:0] k_count, row_count, col_count;
     wire [63:0] src_a, src_b, dest;
-    wire push = running && address_valid && space;
+    wire push, advance;
 
     matrix_address #(.A_BITS(A_BITS), .B_BITS(B_BITS)) addresses (
-        .clk(clk), .rst(rst), .launch(launch), .advance(push), .wide_out(wide_out),
+        .clk(clk), .rst(rst), .launch(launch), .advance(advance), .wide_out(wide_out),
         .a_addr(a_addr), .b_addr(b_addr), .c_addr(c_addr), .a_stride(a_stride), .b_stride(b_stride),
         .rows(rows), .cols(cols), .depth(depth), .m_tail(m[3:0]), .n_tail(n[3:0]), .k_tail(k[3:0]),
         .valid(address_valid), .src_a(src_a), .src_b(src_b), .dest(dest),
@@ -112,16 +115,19 @@ module matrix_processor #(
     wire [2:0] fetch_beats;
     wire [511:0] data;
 
-    matrix_scheduler #(.A_BITS(A_BITS), .B_BITS(B_BITS), .INPUT_DEPTH(INPUT_DEPTH)) scheduler (
-        .clk(clk), .rst(job_reset), .running(running), .push(push), .src_a(src_a), .src_b(src_b),
-        .valid(fetch_valid), .ready(req_ready), .addr(fetch_addr), .beats(fetch_beats)
+    matrix_scheduler #(.A_BITS(A_BITS), .B_BITS(B_BITS), .SLOT_BITS(SLOT_BITS)) scheduler (
+        .clk(clk), .rst(job_reset), .running(running), .space(space), .reserve_ptr(reserve_ptr),
+        .address_valid(address_valid), .push(push), .advance(advance), .src_a(src_a), .src_b(src_b),
+        .valid(fetch_valid), .ready(req_ready), .addr(fetch_addr), .beats(fetch_beats),
+        .slot(fetch_slot), .bank(fetch_bank)
     );
 
     // The fence uses the read port only after all output tiles are acknowledged.
-    matrix_read_dma #(.MAX_READ_OUTSTANDING(MAX_READ_OUTSTANDING)) read_dma (
+    matrix_read_dma #(.MAX_READ_OUTSTANDING(MAX_READ_OUTSTANDING), .SLOT_BITS(SLOT_BITS)) read_dma (
         .clk(clk), .rst(job_reset), .enable(read_enable),
         .req_valid(fetch_valid || fence_valid), .req_ready(req_ready),
         .req_addr(fence_valid ? fence_addr : fetch_addr), .req_beats(fence_valid ? 3'd1 : fetch_beats),
+        .req_slot(fetch_slot), .req_bank(fetch_bank), .data_slot(data_slot), .data_bank(data_bank),
         .data_valid(data_valid), .data(data), .idle(read_idle), .error(read_error),
         .*  // AXI AR and R
     );
@@ -138,6 +144,7 @@ module matrix_processor #(
         .clk(clk), .rst(job_reset), .space(space), .push(push), .dest(dest),
         .is_first(is_first), .is_last(is_last), .final_tile(final_tile),
         .k_count(k_count), .row_count(row_count), .col_count(col_count),
+        .reserve_ptr(reserve_ptr), .data_slot(data_slot), .data_bank(data_bank),
         .data_valid(data_valid && running), .data(data),
         .pair_valid(pair_valid), .pop(pop), .a_tile(a_tile), .b_tile(b_tile),
         .first_k(first_k), .last_k(last_k), .valid_k(valid_k), .pair_final(pair_final),
@@ -152,7 +159,7 @@ module matrix_processor #(
     wire core_rst = rst || !running;
 
     matrix_dispatch dispatch (
-        .clk(clk), .rst(core_rst), .running(running),
+        .clk(clk), .running(running),
         .pair_valid(pair_valid), .first_k(first_k), .pair_final(pair_final),
         .pair_dest(pair_dest), .pair_rows(pair_rows), .pair_cols(pair_cols),
         .pop(pop), .in_valid(in_valid), .in_ready(in_ready),
@@ -187,7 +194,7 @@ module matrix_processor #(
 
     matrix_write_dma #(.MAX_WRITE_OUTSTANDING(MAX_WRITE_OUTSTANDING)) write_dma (
         .clk(clk), .rst(job_reset), .enable(running),
-        .tile_valid(tile_valid), .tile_addr(tile_addr), .tile_beats(tile_beats),
+        .tile_valid(tile_valid), .tile_final(tile_final), .tile_addr(tile_addr), .tile_beats(tile_beats),
         .tile_data(tile_data), .beat(beat), .tile_done(tile_done),
         .idle(write_idle), .error(write_error),
         .*  // AXI AW, W and B

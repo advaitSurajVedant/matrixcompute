@@ -11,7 +11,7 @@ OUT = Path("build/diagnostics")
 SWEEPS = (
     ("matrix_input_fifo", "INPUT_DEPTH", (2, 4, 8)),
     ("matrix_output_fifo", "OUTPUT_DEPTH", (1, 2, 4)),
-    ("matrix_scheduler", "INPUT_DEPTH", (8,)),
+    ("matrix_scheduler", "SLOT_BITS", (3,)),
 )
 
 
@@ -38,7 +38,7 @@ def measure(module, parameter, depth, timeout):
     total = sum(n for cell, n in counts.items() if cell != "$scopeinfo")
     if not flops or top["num_memories"]:
         raise SystemExit(f"Expected mapped register storage in {stats}")
-    return dict(module=module, depth=depth, flip_flops=flops, mux2=muxes,
+    return dict(module=module, depth=2**depth if parameter == "SLOT_BITS" else depth, flip_flops=flops, mux2=muxes,
                 other=total - flops - muxes, generic_cells=total)
 
 

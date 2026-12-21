@@ -5,8 +5,8 @@
 // golden model checks the resulting memory, independent of DMA or issue order.
 module tb_matrix_replay #(
     parameter integer A_BITS = 8, B_BITS = 4, CORE = 0, ROWS = 16,
-    parameter integer INPUT_DEPTH = 8, OUTPUT_DEPTH = 2,
-    parameter integer MAX_READ_OUTSTANDING = 16, MAX_WRITE_OUTSTANDING = 4
+    parameter integer INPUT_DEPTH = 8, OUTPUT_DEPTH = 1,
+    parameter integer MAX_READ_OUTSTANDING = 16, MAX_WRITE_OUTSTANDING = 16
 );
     logic clk = 0, rst = 1;
     always #5 clk = !clk;
@@ -28,7 +28,8 @@ module tb_matrix_replay #(
     wire m_axi_awvalid, m_axi_wvalid, m_axi_wlast, m_axi_arvalid, m_axi_rready, m_axi_bready;
     logic m_axi_rvalid = 0, m_axi_rlast;
     logic [511:0] m_axi_rdata;
-    wire [15:0] m_axi_bid = 0, m_axi_rid = 0;
+    wire [15:0] m_axi_bid = 0;
+    logic [15:0] m_axi_rid;
     wire [1:0] m_axi_bresp = 0, m_axi_rresp = 0;
 
     // Start every region one beat before a page boundary to exercise burst splits.
@@ -40,14 +41,19 @@ module tb_matrix_replay #(
     integer job = 0, elapsed = 0, written = 0;
     logic fenced = 0;
 
-    // Single-ID response order. AR and AW may run ahead of their data channels.
-    // Keep each write slot allocated until its delayed B response is accepted.
+    // Delay every third request and rotate among ready IDs on each beat.
+    localparam integer IDS = MAX_READ_OUTSTANDING;
+    logic [IDS-1:0] live = '0;
+    integer rd_word [0:IDS-1], rd_left [0:IDS-1], rd_due [0:IDS-1], rd_order [0:IDS-1];
+    integer ar = 0, cursor = 0, interrupted = -1;
+    integer reorders = 0, interleaves = 0;
+
+    // Write responses remain in order on ID zero.
     localparam integer DEPTH = 32;
-    integer ar = 0, r = 0, aw = 0, w = 0, b = 0;
-    integer rd_word [0:DEPTH-1], rd_left [0:DEPTH-1], rd_due [0:DEPTH-1];
+    integer aw = 0, w = 0, b = 0;
     integer wr_word [0:DEPTH-1], wr_left [0:DEPTH-1], ack_due [0:DEPTH-1];
 
-    wire m_axi_arready = !rst && ar-r < DEPTH && elapsed%5 != 1;
+    wire m_axi_arready = !rst && elapsed%5 != 1;
     wire m_axi_awready = !rst && aw-b < DEPTH && elapsed%7 != 2;
     wire m_axi_wready = w != aw && elapsed%4 != 0;
     wire m_axi_bvalid = b != w && elapsed >= ack_due[b%DEPTH];
@@ -65,7 +71,7 @@ module tb_matrix_replay #(
         begin
             last_addr = addr + 64*len;
             if (^{addr,id,len,size,burst} === 1'bx ||
-                id != 0 || len > 3 || size != 6 || burst != 1 || addr[5:0] != 0 ||
+                (is_write ? id != 0 : id >= IDS) || len > 3 || size != 6 || burst != 1 || addr[5:0] != 0 ||
                 addr[63:12] != last_addr[63:12] || fenced)
                 $fatal(1, "Invalid burst on job %0d at %h len=%0d", job, addr, len);
             if (is_write) begin
@@ -87,21 +93,45 @@ module tb_matrix_replay #(
 
         if (m_axi_arvalid && m_axi_arready) begin
             check_burst(0, m_axi_araddr, m_axi_arid, m_axi_arlen, m_axi_arsize, m_axi_arburst);
-            rd_word[ar%DEPTH] <= (m_axi_araddr-A) >> 6;
-            rd_left[ar%DEPTH] <= m_axi_arlen + 1;
-            rd_due[ar%DEPTH] <= elapsed + 9 + ar%5;
+            if (live[m_axi_arid]) $fatal(1, "Read ID %0d reused before RLAST", m_axi_arid);
+            live[m_axi_arid] <= 1;
+            rd_word[m_axi_arid] <= (m_axi_araddr-A) >> 6;
+            rd_left[m_axi_arid] <= m_axi_arlen + 1;
+            rd_due[m_axi_arid] <= elapsed + (ar%3 == 0 ? 23 : 5);
+            rd_order[m_axi_arid] <= ar;
             ar <= ar + 1;
         end
 
-        if (!m_axi_rvalid || m_axi_rready) begin
+        if (m_axi_rvalid && m_axi_rready) begin
+            if (interrupted >= 0 && interrupted != m_axi_rid)
+                interleaves <= interleaves + 1;
+            interrupted <= m_axi_rlast ? -1 : integer'(m_axi_rid);
+            if (m_axi_rlast) begin
+                live[m_axi_rid] <= 0;
+                for (integer i=0; i<IDS; i=i+1)
+                    if (live[i] && rd_order[i] < rd_order[m_axi_rid])
+                        reorders <= reorders + 1;
+            end
+        end
+
+        // The offered last beat has rd_left == 0 but retains its ID until accepted.
+        if (!m_axi_rvalid || m_axi_rready) begin : select_beat
+            integer id, chosen;
+            chosen = -1;
+            for (integer i=0; i<IDS; i=i+1) begin
+                id = (cursor + i) % IDS;
+                if (chosen < 0 && live[id] && rd_left[id] != 0 && elapsed >= rd_due[id])
+                    chosen = id;
+            end
             m_axi_rvalid <= 0;
-            if (r != ar && elapsed >= rd_due[r%DEPTH] && elapsed%6 != 3) begin
+            if (chosen >= 0 && elapsed%6 != 3) begin
                 m_axi_rvalid <= 1;
-                m_axi_rdata <= mem[rd_word[r%DEPTH]];
-                m_axi_rlast <= rd_left[r%DEPTH] == 1;
-                rd_word[r%DEPTH] <= rd_word[r%DEPTH] + 1;
-                rd_left[r%DEPTH] <= rd_left[r%DEPTH] - 1;
-                if (rd_left[r%DEPTH] == 1) r <= r + 1;
+                m_axi_rid <= chosen;
+                m_axi_rdata <= mem[rd_word[chosen]];
+                m_axi_rlast <= rd_left[chosen] == 1;
+                rd_word[chosen] <= rd_word[chosen] + 1;
+                rd_left[chosen] <= rd_left[chosen] - 1;
+                cursor <= (chosen + 1) % IDS;
             end
         end
 
@@ -203,7 +233,7 @@ module tb_matrix_replay #(
             do read_reg(4, status); while (status === 32'h09);
             if (status !== 32'h0a) $fatal(1, "Job %0d returned STATUS=%h", job, status);
 
-            if (!fenced || r != ar || m_axi_rvalid || b != aw)
+            if (!fenced || |live || m_axi_rvalid || b != aw)
                 $fatal(1, "Job %0d finished with incomplete DMA", job);
             for (integer i=0; i<c_beats; i=i+1) begin
                 if (^mem[2*REGION+i] === 1'bx) $fatal(1, "Missing C beat %0d on job %0d", i, job);
@@ -235,7 +265,10 @@ module tb_matrix_replay #(
         $fclose(jobs);
         $fclose(inputs);
         $fclose(outputs);
-        $display("PASS replay: %0d jobs", job);
+        if (INPUT_DEPTH == 8 && IDS == 16 && (reorders == 0 || interleaves == 0))
+            $fatal(1, "Default configuration did not reorder and interleave reads");
+        $display("PASS replay: %0d jobs, %0d reordered reads, %0d interleaves",
+                 job, reorders, interleaves);
         $finish;
     end
 endmodule

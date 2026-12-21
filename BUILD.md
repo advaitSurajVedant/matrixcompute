@@ -2,9 +2,20 @@
 
 Jump to the [source file map](#source-file-map).
 
+## Running a linear layer
+
+One command multiplies M token rows of width K by weights with N output channels.
+
+1. **Prepare** signed INT8 activations `A[M,K]` and INT4 weights `B[K,N]`. Transpose weights stored as `[N,K]` first. [matrix.prepare](host/matrix.py) validates and tiles quantized integers.
+2. **Map** the padded lengths from `matrix.buffer_sizes`. The application owns DMA mapping and synchronization. In the [F2 demo](fpga/aws/demo.py), `open_card` attaches BAR0 and maps one page. Copy via CPU address `va` and submit device addresses based on `pa`.
+3. **Run** with `matrix.submit` using register callbacks `read32` and `write32`. Keep the handle and mappings live through `matrix.wait`. Follow the [buffer lifetime rules](#submit-one-job) on timeout or fault.
+4. **Check** the result after synchronizing C. Reshape the flat list from `matrix.unpack_output` to `[M,N]`. Compare with [golden.matmul](#golden-model) using matching core, widths, output mode and shift. Apply scales, bias and activation in software.
+
+Start with `wide=True` for INT32 sums. Set it explicitly for sizing, submission, unpacking and verification. The host helpers default to packed output while the reference defaults to INT32.
+
 ## Choose a build
 
-[Top level](rtl/processor/matrix_processor.sv) uses one rising-edge clock and active-high synchronous reset. The 32-bit AXI4-Lite slave accepts commands. The AXI4 master uses 64-bit byte addresses, 512-bit data, ID zero and 1–4 beat INCR bursts. The [DMA engines](docs/diagrams/dma.svg) split at 4 KiB boundaries. Reads and writes can overlap. Responses for each direction must arrive in order.
+[Top level](rtl/processor/matrix_processor.sv) uses one rising-edge clock and active-high synchronous reset. The 32-bit AXI4-Lite slave accepts commands. The AXI4 master uses 64-bit byte addresses, 512-bit data, a distinct ID per active read, write ID zero and 1–4 beat INCR bursts. The [DMA engines](docs/diagrams/dma.svg) split at 4 KiB boundaries. Reads and writes can overlap. Read beats can interleave across IDs. The writer accepts responses in order.
 
 | Build parameter | Choices | Default |
 | --- | --- | --- |
@@ -12,9 +23,9 @@ Jump to the [source file map](#source-file-map).
 | `A_BITS`, `B_BITS` | Independently 4 or 8, signed two's complement | 8, 4 |
 | `ROWS` | 1, 2, 4, 8 or 16 physical rows × 16 columns | 16 |
 | `INPUT_DEPTH` | Reserved or ready A/B pairs | 8 |
-| `OUTPUT_DEPTH` | C tile slots, 1 KiB each | 2 |
-| `MAX_READ_OUTSTANDING` | Ordered reads in flight | 16 |
-| `MAX_WRITE_OUTSTANDING` | Bursts in flight for the head C tile | 4 |
+| `OUTPUT_DEPTH` | C tile slots, 1 KiB each | 1 |
+| `MAX_READ_OUTSTANDING` | Tagged reads in flight | 16 |
+| `MAX_WRITE_OUTSTANDING` | Bursts in flight across C tiles | 16 |
 
 All queue depths and outstanding limits are positive build-time integers. They do not change the host interface. Eight pairs normally generate 16 read bursts. One wide tile normally generates four write bursts.
 
@@ -99,8 +110,8 @@ vivado -mode batch -source fpga/compare.tcl -tclargs exact 16 4.0
 `make profile` uses W4A8. `READ_DELAY` and `WRITE_DELAY` add clocks beyond the minimum one-cycle response after AR or after both AW and the last W. Each burst waits independently. These synthetic delays are adjustable and do not model a specific PCIe link.
 
 - `busy` includes the final readback. `reads` and `writes` count 64-byte beats. `peak_ar` and `peak_aw` count outstanding bursts.
-- `issue` counts array issue clocks, including padded lanes. `input_wait` counts missed pair handoffs within a tile. `output_wait` counts ready first pairs blocked by a full result FIFO. `write_issue_overlap` counts W handshakes during issue.
-- `TRACE=1` prints [cycle-by-cycle handshakes](docs/diagrams/command.svg). `pair` and `capture` mark core input and output acceptance. `release` marks the last successful write response for a tile.
+- `issue` counts array issue clocks, including padded lanes. `input_wait` counts missed pair handoffs within a tile. `output_wait` counts completed results blocked by a full result FIFO. `write_issue_overlap` counts W handshakes during issue.
+- `TRACE=1` prints [cycle-by-cycle handshakes](docs/diagrams/command.svg). `pair` and `capture` mark core input and output acceptance. `release` marks the last accepted address and data for intermediate tiles and the last successful write response for the final tile.
 
 The CSV in `build/bench/` reports tile-interface clocks and relative Frobenius error against integer math. Generic cells and combinational levels are estimates. Use the same Liberty library for ASIC cell area, or compare routed Vivado utilization and timing in `build/vivado/`. To change the time limits, set `SIM_TIMEOUT` or `SYNTH_TIMEOUT` in seconds.
 
@@ -134,13 +145,13 @@ Follow the [top-level diagram](docs/diagrams/architecture.svg) from START to wri
 | [matrix_regs.sv](rtl/processor/matrix_regs.sv) | Locks CPU arguments on START and exposes status over AXI4-Lite. |
 | [matrix_descriptor.sv](rtl/processor/matrix_descriptor.sv) | Checks dimensions and address ranges, then derives padded tile counts and strides. |
 | [matrix_address.sv](rtl/processor/matrix_address.sv) | Walks C tiles in row order and computes A, B and C addresses for each K block. |
-| [matrix_scheduler.sv](rtl/processor/matrix_scheduler.sv) | Queues address pairs and sends the A request before the B request. |
+| [matrix_scheduler.sv](rtl/processor/matrix_scheduler.sv) | Reserves a slot on A and advances the address generator on B. |
 | [matrix_read_dma.sv](rtl/processor/matrix_read_dma.sv) | Splits reads at page boundaries and checks each returned burst against its requested length. |
 | [matrix_input_fifo.sv](rtl/processor/matrix_input_fifo.sv) | Reserves space before a read and presents a tagged pair only after both tiles arrive. |
-| [matrix_dispatch.sv](rtl/processor/matrix_dispatch.sv) | Claims output space on the first K block and saves the destination and valid edge sizes. |
+| [matrix_dispatch.sv](rtl/processor/matrix_dispatch.sv) | Saves the destination and edge sizes, holding off result acceptance when the output is full. |
 | [matrix_multiply.sv](rtl/processor/matrix_multiply.sv) | Accepts successive K blocks for one C tile and connects the four compute stages below. |
-| [matrix_output_fifo.sv](rtl/processor/matrix_output_fifo.sv) | Zeros padded lanes and holds completed tiles until the writer receives the last response. |
-| [matrix_write_dma.sv](rtl/processor/matrix_write_dma.sv) | Sends address and data independently and tracks responses for the oldest C tile. |
+| [matrix_output_fifo.sv](rtl/processor/matrix_output_fifo.sv) | Zeros padded lanes and holds each tile until its payload is accepted. |
+| [matrix_write_dma.sv](rtl/processor/matrix_write_dma.sv) | Sends address and data independently and tracks outstanding responses across tiles. |
 | [matrix_completion.sv](rtl/processor/matrix_completion.sv) | Starts validated jobs, orders final writes by readback and drains active transfers on fault. |
 
 ### Compute core

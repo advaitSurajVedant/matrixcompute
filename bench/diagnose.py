@@ -20,9 +20,9 @@ class Build:
     core: str = "direct"
     rows: int = 16
     input_depth: int = 8
-    output_depth: int = 2
+    output_depth: int = 1
     read_limit: int = 16
-    write_limit: int = 4
+    write_limit: int = 16
 
 
 @dataclass(frozen=True)

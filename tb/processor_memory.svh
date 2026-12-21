@@ -1,6 +1,10 @@
-wire [74:0] ar_payload = {m_axi_araddr, m_axi_arlen, m_axi_arsize};
+wire [90:0] ar_payload = {m_axi_arid, m_axi_araddr, m_axi_arlen, m_axi_arsize};
 wire [74:0] aw_payload = {m_axi_awaddr, m_axi_awlen, m_axi_awsize};
-logic [74:0] held_ar, held_aw;
+logic [90:0] held_ar;
+logic [74:0] held_aw;
+logic hold_second_w, stall_result;
+wire [8266:0] result_payload = {dut.result_addr, dut.result_final, dut.result_rows, dut.result_cols, dut.c_tile};
+logic [8266:0] held_result;
 logic [512:0] held_w;
 logic stall_ar, stall_aw, stall_w;
 
@@ -32,9 +36,11 @@ task automatic enqueue_read;
         end
         if (p > pair_count || requested+size > 512 || m_axi_araddr !== addr ||
             m_axi_arlen > 3 || addr[11:0]+size*64 > 4096 ||
-            {m_axi_arid,m_axi_arsize,m_axi_arburst} !== {16'd0,3'd6,2'b01})
+            ^m_axi_arid === 1'bx || m_axi_arid >= MAX_READ_OUTSTANDING ||
+            {m_axi_arsize,m_axi_arburst} !== {3'd6,2'b01})
             $fatal(1, "Bad AR at %h, expected %h", m_axi_araddr, addr);
         for (offset=0; offset<size; offset=offset+1) begin
+            read_id[requested] = m_axi_arid;
             read_due[requested] = cycles + read_delay;
             read_addr[requested] = addr + offset*64;
             read_last[requested] = offset == size-1;
@@ -87,12 +93,12 @@ endtask
 // channel and hold responses, including the first B, to exercise queue limits.
 assign m_axi_arready = !rst && (profile || cycles%5 > 1);
 assign m_axi_awready = !rst && (profile || cycles%7 > 3);
-// Hold W through the failing R handshake and two subsequent clocks.
+// Hold W through the failing R or B handshake and two subsequent clocks.
 // The ordinary W stability assertion covers the entire stall.
-assign m_axi_wready = !rst && (cross_fault ? (resume_write >= 0 && cycles >= resume_write)
+assign m_axi_wready = !rst && ((cross_fault || hold_second_w) ? (resume_write >= 0 && cycles >= resume_write)
                                            : (profile ? cycles >= next_write : cycles%4 != 1));
 
-wire hold_for_second = fail_write == 0 && output_beats == 16 &&
+wire hold_for_second = fail_write == 0 && (late_fault || output_beats == 16) &&
                        MAX_WRITE_OUTSTANDING > 1 && b_count == 0;
 
 always @(posedge clk) begin : memory
@@ -106,6 +112,9 @@ always @(posedge clk) begin : memory
         peak_input = 0; peak_output = 0;
         next_read = 0; next_write <= 0;
         resume_write <= -1;
+        hold_second_w <= 0;
+        stall_result = 0;
+        m_axi_rid <= 0;
         stall_ar = 0; stall_aw = 0; stall_w = 0;
         m_axi_rvalid <= 0;
         m_axi_bvalid <= 0;
@@ -120,7 +129,11 @@ always @(posedge clk) begin : memory
         held_aw = aw_payload;
         held_w = {m_axi_wlast,m_axi_wdata};
 
-        if (cross_fault && dut.done) $fatal(1, "DONE on a faulted command");
+        if (stall_result && dut.running && (!dut.out_valid || result_payload !== held_result))
+            $fatal(1, "Result data or metadata changed while stalled");
+        stall_result = dut.out_valid && !dut.out_ready;
+        if (stall_result) held_result = result_payload;
+        if ((cross_fault || late_fault) && dut.done) $fatal(1, "DONE on a faulted command");
         if (m_axi_rvalid && m_axi_rready) begin
             if (cross_fault && reads == fail_read) begin
                 if (!m_axi_wvalid || m_axi_wready || m_axi_rresp !== 2'b10)
@@ -131,11 +144,19 @@ always @(posedge clk) begin : memory
             reads = reads+1;
             next_read = cycles + read_gap;
         end
-        if (m_axi_bvalid && m_axi_bready) b_count = b_count+1;
+        if (m_axi_bvalid && m_axi_bready) begin
+            if (late_fault && b_count == 0) begin
+                if (aw_count != 2 || !m_axi_wvalid || m_axi_wready || m_axi_bresp !== 2'b10)
+                    $fatal(1, "Expected C0 write error during stalled C1");
+                resume_write <= cycles + 3;
+            end
+            b_count = b_count+1;
+        end
         if (m_axi_arvalid && m_axi_arready) enqueue_read();
         if (m_axi_awvalid && m_axi_awready) enqueue_write();
         if (m_axi_wvalid && m_axi_wready) begin
             consume_write();
+            if (late_fault && m_axi_wlast) hold_second_w <= 1;
             next_write <= cycles + 1 + write_gap;
         end
         // Check WLAST even if write data preceded its address.
@@ -150,6 +171,7 @@ always @(posedge clk) begin : memory
             if (reads < requested && (profile ? cycles >= read_due[reads] && cycles >= next_read : cycles%5 != 2) &&
                 (!cross_fault || reads != fail_read || m_axi_wvalid)) begin
                 m_axi_rvalid <= 1;
+                m_axi_rid <= read_id[reads];
                 m_axi_rdata <= read_addr[reads] >= C ? expected_out[output_beats-1] : tag(read_addr[reads]);
                 m_axi_rlast <= read_last[reads] ^ (reads == bad_last);
                 m_axi_rresp <= reads == fail_read ? 2'b10 : 2'b00;
@@ -173,8 +195,7 @@ always @(posedge clk) begin : memory
                      dut.pop, dut.multiply.issue, dut.capture,
                      m_axi_awvalid && m_axi_awready, m_axi_wvalid && m_axi_wready,
                      m_axi_bvalid && m_axi_bready, dut.tile_done, dut.fence_valid && dut.req_ready);
-        if (dut.running && dut.in_ready && dut.pair_valid && dut.first_k && !dut.output_space)
-            output_wait = output_wait+1;
+        if (dut.out_valid && !dut.out_ready) output_wait = output_wait+1;
         if (dut.multiply.issue) begin
             if (issue_clocks == 0) first_issue = busy_clocks;
             issue_clocks = issue_clocks+1;

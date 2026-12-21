@@ -6,9 +6,9 @@ B_BITS ?= 4
 ROWS ?= 16
 TOP ?= matrix_processor
 INPUT_DEPTH ?= 8
-OUTPUT_DEPTH ?= 2
+OUTPUT_DEPTH ?= 1
 MAX_READ_OUTSTANDING ?= 16
-MAX_WRITE_OUTSTANDING ?= 4
+MAX_WRITE_OUTSTANDING ?= 16
 DMA = --input-depth $(INPUT_DEPTH) --output-depth $(OUTPUT_DEPTH) \
       --read-limit $(MAX_READ_OUTSTANDING) --write-limit $(MAX_WRITE_OUTSTANDING)
 CONFIG = --a-bits $(A_BITS) --b-bits $(B_BITS) --rows $(ROWS)

@@ -1,52 +1,35 @@
 `timescale 1ns/1ps
 `default_nettype none
 
-// Queue both source addresses for each reserved input slot. Present A
-// then B for each pair. The DMA may request the next pair before data returns.
+// The address generator holds both sources until B transfers. A claims
+// the input slot, so B must proceed even if the FIFO is now full.
 module matrix_scheduler #(
-    parameter integer A_BITS = 8, B_BITS = 4, INPUT_DEPTH = 8
+    parameter integer A_BITS = 8, B_BITS = 4, SLOT_BITS = 3
 ) (
     input  wire clk, rst, running,
-    input  wire push,
+    input  wire address_valid, space, ready,
+    input  wire [SLOT_BITS-1:0] reserve_ptr,
     input  wire [63:0] src_a, src_b,
-    output wire valid,
-    input  wire ready,
+    output wire valid, push, advance,
     output wire [63:0] addr,
-    output wire [2:0] beats
+    output wire [2:0] beats, bank,
+    output wire [SLOT_BITS-1:0] slot
 );
-    localparam integer PTR = INPUT_DEPTH > 1 ? $clog2(INPUT_DEPTH) : 1;
-    logic [63:0] a [0:INPUT_DEPTH-1], b [0:INPUT_DEPTH-1];
-    logic [PTR-1:0] wr, rd;
-    logic [$clog2(INPUT_DEPTH+1)-1:0] count;
     logic select_b;
-
-    assign valid = running && count != 0;
-    assign addr = select_b ? b[rd] : a[rd];
+    logic [SLOT_BITS-1:0] saved_slot;
+    assign valid = running && address_valid && (space || select_b);
+    assign push = valid && ready && !select_b;
+    assign advance = valid && ready && select_b;
+    assign addr = select_b ? src_b : src_a;
     assign beats = select_b ? B_BITS/2 : A_BITS/2;
-    wire take = valid && ready;
-    wire pop = take && select_b;
+    assign slot = select_b ? saved_slot : reserve_ptr;
+    assign bank = select_b ? A_BITS/2 : 0;
 
-    // Capacity is guaranteed by the input FIFO reservation, which lives
-    // longer than the corresponding pair of read requests.
     always_ff @(posedge clk) begin
-        if (rst) begin
-            wr <= 0;
-            rd <= 0;
-            count <= 0;
-            select_b <= 0;
-        end else begin
-            if (push) begin
-                a[wr] <= src_a;
-                b[wr] <= src_b;
-                wr <= wr == INPUT_DEPTH-1 ? '0 : wr + 1'b1;
-            end
-            if (take) select_b <= !select_b;
-            if (pop) rd <= rd == INPUT_DEPTH-1 ? '0 : rd + 1'b1;
-            case ({push, pop})
-                2'b10: count <= count + 1'b1;
-                2'b01: count <= count - 1'b1;
-                default: count <= count;
-            endcase
+        if (rst) select_b <= 0;
+        else if (valid && ready) begin
+            select_b <= !select_b;
+            if (!select_b) saved_slot <= reserve_ptr;
         end
     end
 endmodule

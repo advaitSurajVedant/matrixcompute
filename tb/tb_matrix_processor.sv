@@ -8,8 +8,8 @@ module tb_matrix_processor #(
     parameter integer B_BITS = 4,
     parameter integer CORE = 0,
     parameter integer ROWS = 16,
-    parameter integer INPUT_DEPTH = 8, OUTPUT_DEPTH = 2,
-    parameter integer MAX_READ_OUTSTANDING = 16, MAX_WRITE_OUTSTANDING = 4
+    parameter integer INPUT_DEPTH = 8, OUTPUT_DEPTH = 1,
+    parameter integer MAX_READ_OUTSTANDING = 16, MAX_WRITE_OUTSTANDING = 16
 );
     localparam integer A_BYTES = 32*A_BITS;
     localparam integer B_BYTES = 32*B_BITS;
@@ -37,7 +37,9 @@ module tb_matrix_processor #(
     logic m_axi_bvalid, m_axi_rvalid;
     logic [511:0] m_axi_rdata;
     logic [1:0] m_axi_bresp, m_axi_rresp;
-    wire [15:0] m_axi_bid = 0, m_axi_rid = 0;
+    wire [15:0] m_axi_bid = 0;
+    logic [15:0] m_axi_rid;
+    logic [15:0] read_id [0:511];
     logic m_axi_rlast;
     matrix_processor #(
         .A_BITS(A_BITS), .B_BITS(B_BITS), .CORE(CORE), .ROWS(ROWS),
@@ -59,7 +61,7 @@ module tb_matrix_processor #(
     integer check_cols, check_depth, pair_count, accepted;
     integer busy_clocks, issue_clocks, first_issue, first_result, starved, overlap;
     integer fail_read, fail_write, bad_last, tail_k;
-    logic monitor_pairs, cross_fault;
+    logic monitor_pairs, cross_fault, late_fault;
     integer resume_write;
 
     integer cycles = 0, command_start = 0;
@@ -319,7 +321,7 @@ module tb_matrix_processor #(
         if (!$value$plusargs("write_delay=%d", write_delay)) write_delay = 0;
         if (!$value$plusargs("read_gap=%d", read_gap)) read_gap = 0;
         if (!$value$plusargs("write_gap=%d", write_gap)) write_gap = 0;
-        clk = 0; rst = 1; monitor_pairs = 0; cross_fault = 0;
+        clk = 0; rst = 1; monitor_pairs = 0; cross_fault = 0; late_fault = 0;
         s_axil_awvalid = 0; s_axil_wvalid = 0; s_axil_arvalid = 0;
         fail_read = -1; fail_write = -1; bad_last = -1;
         tick();
@@ -409,6 +411,24 @@ module tb_matrix_processor #(
             $fatal(1, "Failed to isolate and drain the stalled C0 write");
         cross_fault = 0;
         run_job(16,32,1,1,0,0);
+        if (OUTPUT_DEPTH == 1 && ROWS == 16 && INPUT_DEPTH >= 2 &&
+            MAX_READ_OUTSTANDING >= 4 && output_wait == 0)
+            $fatal(1, "Expected a stalled result behind a wide C tile");
+
+        // Return the first packed tile's error while the next write stalls.
+        // Both issued tiles must drain and a third must never launch.
+        if (MAX_WRITE_OUTSTANDING >= 2) begin
+            run_job(16,48,1,0,0,0);
+            late_fault = 1;
+            fail_write = 0;
+            launch(16,48,1,A,C,0);
+            finish_job(6);
+            if (resume_write < 0 || aw_count != 2 || writes != 2*A_BYTES/64)
+                $fatal(1, "Late error did not drain exactly two tiles");
+            late_fault = 0;
+            fail_write = -1;
+            run_job(16,48,1,0,0,0);
+        end
 
         fault_tile = 0;
         accumulate(A,B,1,fault_tile);

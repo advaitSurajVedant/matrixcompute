@@ -5,10 +5,10 @@
 // for the active burst and return it only when its B response arrives.
 // A fault stops new launches. Both halves of an active burst still finish.
 module matrix_write_dma #(
-    parameter integer MAX_WRITE_OUTSTANDING = 4
+    parameter integer MAX_WRITE_OUTSTANDING = 16
 ) (
     input  wire         clk, rst, enable,
-    input  wire         tile_valid,
+    input  wire         tile_valid, tile_final,
     input  wire [63:0]  tile_addr,
     input  wire [4:0]   tile_beats,
     input  wire [511:0] tile_data,
@@ -63,8 +63,12 @@ module matrix_write_dma #(
 
     assign idle = !active && posted == 0;
     assign error = ack && (m_axi_bresp != 0 || m_axi_bid != 0);
-    assign tile_done = enable && !failed && !error && ack && posted == 1 &&
-                       !active && issued == tile_beats;
+    // After the last address and data transfer, a non-final tile's payload
+    // can be replaced. Keep tracking its responses, including errors, across
+    // tile boundaries. Only the final tile waits for every B before the fence.
+    wire last_response = !active && posted == 1 && ack;
+    assign tile_done = enable && tile_valid && !failed && !error && issued == tile_beats &&
+                       (tile_final ? last_response : sent);
     wire launch = enable && !failed && !error && tile_valid && remaining != 0 &&
                   (!active || sent) && next_posted < MAX_WRITE_OUTSTANDING;
 
