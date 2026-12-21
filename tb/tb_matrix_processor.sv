@@ -312,6 +312,7 @@ module tb_matrix_processor #(
         begin
             $display("Job %0dx%0d x %0dx%0d, wide=%0d shift=%0d at clock %0d",m,k,k,n,wide,shift,cycles);
             $fflush();
+            $fflush();
             mt = (m+15)/16; nt = (n+15)/16; kt = (k+15)/16;
             output_beats = wide ? 16 : A_BYTES/64;
             accepted = 0;

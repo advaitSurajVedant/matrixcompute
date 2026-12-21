@@ -49,15 +49,22 @@ module matrix_array #(
     end
 
     if (CORE == 2) begin : integer_array
-        for (genvar i = 0; i < ROWS; i = i + 1) begin : rows
-            wire signed [A_BITS-1:0] a = a_col[i*A_BITS +: A_BITS];
-            for (genvar j = 0; j < 16; j = j + 1) begin : cols
-                wire signed [B_BITS-1:0] b = b_row[j*B_BITS +: B_BITS];
-                logic signed [WIDTH-1:0] product;
-                always_ff @(posedge clk)
-                    product <= a * b;
-                assign row_terms[i][j*32 +: 32] = {{(32-WIDTH){product[WIDTH-1]}}, product};
+        // Register a row at a time so all 16 products reach the bus together.
+        function automatic [511:0] multiply_row(
+            input signed [A_BITS-1:0] a, input [16*B_BITS-1:0] b
+        );
+            logic signed [WIDTH-1:0] product;
+            for (integer j = 0; j < 16; j = j+1) begin
+                product = a * $signed(b[j*B_BITS +: B_BITS]);
+                multiply_row[j*32 +: 32] = {{(32-WIDTH){product[WIDTH-1]}}, product};
             end
+        endfunction
+
+        for (genvar i = 0; i < ROWS; i = i + 1) begin : rows
+            logic [511:0] products;
+            always_ff @(posedge clk)
+                products <= multiply_row(a_col[i*A_BITS +: A_BITS], b_row);
+            assign row_terms[i] = products;
         end
     end else begin : log_array
         wire [9:0] a_q [0:ROWS-1], b_q [0:15];

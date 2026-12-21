@@ -45,7 +45,7 @@ jobs:
       - name: Commands, DMA, arithmetic and writeback
         run: |
           for core in exact direct standard; do
-            timeout 75 python3 run.py sim --bench processor --core "$core"
+            time make test CORE="$core"
           done
           timeout 75 python3 run.py sim --bench processor --a-bits 4 --b-bits 4 --rows 4
           timeout 75 python3 run.py sim --bench processor --a-bits 8 --b-bits 8 --rows 8
@@ -75,7 +75,9 @@ jobs:
           timeout 75 python3 bench/compare.py --sim-only --rows 2 --m 17 --k 35 --n 33
           timeout 75 python3 bench/compare.py --sim-only --rows 1 --m 1 --k 17 --n 7
       - name: Compare 256 lanes
-        run: timeout 420 python3 bench/compare.py
+        run: |
+          time make compare-fast
+          time make compare
       - uses: actions/upload-artifact@v4
         with:
           name: matrix-comparison
@@ -93,9 +95,12 @@ jobs:
           ref: 78c06547a2a0a29b3dc9dcafae62b75b2ff61544
           path: build/uvm-core
           persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Compile and elaborate UVM with slang
         run: |
-          python3 -m pip install -q pyslang==9.1.0
+          python3 -m pip install --only-binary=:all: pyslang==9.1.0
           python3 - <<'PY'
           from pyslang import Driver
           d = Driver()
