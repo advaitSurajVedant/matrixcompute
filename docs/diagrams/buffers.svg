@@ -63,7 +63,7 @@
 <rect x="478" y="484" width="4" height="110" rx="0" fill="#ffc079" stroke="none" stroke-width="1.5"/>
 <text x="496" y="515" font-size="22" fill="#ffc079" font-weight="700" text-anchor="start">2   Capture</text>
 <text x="496" y="545" font-size="19" fill="#f4f8fe" font-weight="400" text-anchor="start">Wait for space, then store C</text>
-<text x="496" y="570" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">Mask invalid lanes in one clock</text>
+<text x="496" y="570" font-size="18" fill="#b8cadd" font-weight="400" text-anchor="start">Clear padded lanes on capture</text>
 <rect x="934" y="484" width="350" height="110" rx="5" fill="#192537" stroke="#36485e" stroke-width="1.5"/>
 <rect x="934" y="484" width="4" height="110" rx="0" fill="#64e5cf" stroke="none" stroke-width="1.5"/>
 <text x="952" y="515" font-size="22" fill="#64e5cf" font-weight="700" text-anchor="start">3   Write and release</text>

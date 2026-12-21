@@ -219,6 +219,26 @@ Each run prints a private directory with scripts or logs and CSV results. To rep
 - Direct at 3…7 fractional bits had worst W4A8 errors of 64, 26, 12, 8 and 3. Relative Frobenius errors were 3.78%, 1.40%, 0.73%, 0.49% and 0.18% on the K=64 uniform case. [One-row alternatives](bench/approx_yosys023.csv) show Mitchell saves LUTs but raises the worst error to 64. Eight-segment interpolation used 16 DSPs and more LUTs. Keep seven bits pending task-level evidence.
 - [Accumulator sweep](bench/acc_sweep_yosys023.csv) compares sign restoration, folding subtraction into the add and clearing the feedback first. The last used 47 LUTs in the isolated digit-plus-sum probe, folding used 49. For W4A8 use `1 + bit_length(1024 × K)` signed bits to include the positive extreme. K of 256, 1024, 4096, 8192, 16384 and 65536 needs 20, 22, 24, 25, 26 and 28 bits respectively. Those are probe widths only. Production retains INT32 and the hardware and host K checks.
 
+### Processor simplification
+
+Use the current harness with both RTL trees. The starting local tree at `d418984` matched published `6c087c8` byte for byte.
+
+```sh
+mkdir -p build/before
+git archive 6c087c8 rtl | tar -x -C build/before
+python3 -m bench.area --block processor --flow xcup --jobs 1 --rtl build/before/rtl
+python3 -m bench.area --block processor --flow xcup --jobs 1
+make diagnose GROUP=regression JOBS=3
+```
+
+The default exact build saved 8,079 logic LUTs, 128 FFs, four RAM32M16s and seven CARRY4s. MUXF count rose from 1,843 to 1,945. Yosys `--flow early` reported 98 → 94 generic levels from dimension registers through descriptor validation to address state. Generic combinational gates increased from 198,306 to 201,765. The FPGA mapping can use register clears directly. The new per-lane control signals still need placement and timing checks.
+
+- Removing destination tags alone mapped to 54,379 LUTs. Narrowing the two K operands as well gave 54,342. W4A8 retained 12 DSPs.
+- Both signed-bias rounding variants passed SAT for INT4 and INT8. They used 54,742 and 54,488 LUTs in isolation on the original processor. Even the split shift raised the combined design from 54,342 to 54,534. The original magnitude converter stays.
+- Masking only the selected beat mapped to 46,197 LUTs on the original processor but lengthened the isolated generic WDATA path from five to ten levels. Clearing padding on capture keeps five levels to WDATA. Its seven-level local path ends on snapshot control. Packed and wide modes still share one slot.
+
+These are pre-route estimates. The testbench compares every output byte, including the zero padding, and checks the final readback before DONE. Response delay moves the first eligible response. A gap inserts idle clocks between beats.
+
 ### Three ways to multiply −117 by 7
 
 Standard sign-extends the 12-bit result −819. Exact splits −117 (0x8B) into low −5 and high −7. The signed low nibble borrows 16, so add one to the upper nibble −8. Codes for 5 and 7 are 14 and 43. Addresses 57 and 22 decode to 35 and 49. Both terms are negative. The accumulator receives −35 then −784, totaling −819.
@@ -269,6 +289,8 @@ Read replies can interleave because the ID selects a reserved slot. Only a compl
 The writer loads the locked C base on valid launch. On a nonfinal `tile_done` it advances by 1,024 bytes wide or `32 × A_BITS` bytes packed. The old address applies through the last AW and W handshakes, even on same-edge replacement. Neither partial bursts nor delayed replies move it. The last base stays available for the final 64-byte readback.
 
 The descriptor rejects an oversized K before considering range faults. For W4A8, K ≤ 2,097,151 permits up to 131,072 K tiles, requiring 18 bits. Only the A and B range products use this narrower operand. Raw validation, strides, the 29 × 29 C count, all 57-bit products and 67-bit last-byte checks retain their full widths.
+
+The one-slot FIFO gives each 32-bit lane a synchronous clear on `capture && pad` and a load on other captures. Without capture every lane holds, including when W stalls. Packed beats use each stored lane’s low bits. Deeper queues keep masked 512-bit row writes so Yosys can infer distributed RAM. No extra cycle or format flag is required.
 
 ### Compute core
 

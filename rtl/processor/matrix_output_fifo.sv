@@ -28,23 +28,37 @@ module matrix_output_fifo #(
     assign tile_final = final_flags[head];
     assign tile_beats = wide_out ? 5'd16 : A_BITS/2;
 
-    function automatic [511:0] mask_row(input [511:0] row, input [4:0] cols);
-        for (integer j = 0; j < 16; j = j+1)
-            mask_row[j*32 +: 32] = j < cols ? row[j*32 +: 32] : 32'd0;
-    endfunction
-
+    wire [31:0] lane [0:255];
     wire [8191:0] wide;
     wire [256*A_BITS-1:0] narrow;
-    for (genvar r = 0; r < 16; r = r+1) begin : rows
-        logic [511:0] bank [0:OUTPUT_DEPTH-1];
-        always_ff @(posedge clk)
-            if (capture)
-                bank[tail] <= r < result_rows ? mask_row(c_tile[r*512 +: 512], result_cols) : '0;
-        wire [511:0] row = bank[head];
-        assign wide[r*512 +: 512] = row;
-        for (genvar j = 0; j < 16; j = j+1) begin : pack_column
-            assign narrow[(r*16+j)*A_BITS +: A_BITS] = row[j*32 +: A_BITS];
+    if (OUTPUT_DEPTH == 1) begin : snapshot
+        // The register's synchronous clear pads each lane on capture.
+        // Both the data input and the selected WDATA beat stay unmasked.
+        for (genvar i = 0; i < 256; i = i+1) begin : lanes
+            wire pad = i/16 >= result_rows || i%16 >= result_cols;
+            logic [31:0] saved;
+            always_ff @(posedge clk)
+                if (capture && pad) saved <= 32'd0;
+                else if (capture) saved <= c_tile[i*32 +: 32];
+            assign lane[i] = saved;
         end
+    end else begin : queue
+        // Row-wide banks let deeper queues use distributed RAM efficiently.
+        for (genvar r = 0; r < 16; r = r+1) begin : rows
+            logic [511:0] bank [0:OUTPUT_DEPTH-1];
+            wire [511:0] masked;
+            for (genvar j = 0; j < 16; j = j+1)
+                assign masked[j*32 +: 32] = j < result_cols ? c_tile[(r*16+j)*32 +: 32] : 32'd0;
+            always_ff @(posedge clk)
+                if (capture) bank[tail] <= r < result_rows ? masked : '0;
+            wire [511:0] row = bank[head];
+            for (genvar j = 0; j < 16; j = j+1)
+                assign lane[r*16+j] = row[j*32 +: 32];
+        end
+    end
+    for (genvar i = 0; i < 256; i = i+1) begin : formats
+        assign wide[i*32 +: 32] = lane[i];
+        assign narrow[i*A_BITS +: A_BITS] = lane[i][A_BITS-1:0];
     end
     assign tile_data = wide_out ? wide[beat*512 +: 512] : narrow[beat*512 +: 512];
 

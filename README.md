@@ -29,9 +29,9 @@ The processor runs one command at a time. Reads, computation and writes can over
 
 | Follow one job | What happens |
 | --- | --- |
-| [Schedule and buffer](docs/diagrams/buffers.svg) | START locks the descriptor. The scheduler reserves one slot on A, sends B to the same slot and advances to the next K block. Tagged read replies may interleave. Only the oldest complete pair can leave. |
+| [Schedule and buffer](docs/diagrams/buffers.svg) | START locks the descriptor. The scheduler reserves one slot on A, sends B to the same slot and advances to the next K block. Tagged read replies may interleave. Only the head pair can leave, once complete. |
 | [Multiply](docs/diagrams/compute.svg) | The dispatcher saves the edge sizes and final flag on the first pair. Each issue broadcasts one A column and one B row. INT32 sums stay local through all K blocks. The result bypasses conversion or packs one row per clock. |
-| [Write back](docs/diagrams/dma.svg) | The output FIFO masks padding. An intermediate slot frees when both address and data are accepted. The writer advances C once per intermediate release and counts replies across tiles. After all replies succeed, the processor reads back the final 64 bytes before DONE. |
+| [Write back](docs/diagrams/dma.svg) | On capture the default output slot clears padded lanes and saves valid lanes. An intermediate slot frees when both address and data are accepted. The writer advances C once per intermediate release and counts replies across tiles. After all replies succeed, the processor reads back the final 64 bytes before DONE. |
 | [Two-tile trace](docs/diagrams/command.svg) | At clock 79 the FIFO captures C0 and the core takes the first pair for C1. All 16 C0 write beats overlap C1 issue. The job takes 170 BUSY clocks. |
 
 For `17×35 × 35×33`, the six C tiles each consume three pairs with `valid_k = 16, 16, 3`. Only one lane of the bottom-right tile survives cropping. The processor fetches 18 pairs and writes six tiles. The default reads 6,912 bytes for 2,688 bytes of distinct padded inputs. [Optional A reuse](BUILD.md#shape-traffic-and-host-benchmarks) cuts this to 3,840 bytes. With three idle clocks between read beats, the direct core drops from 463 to 303 BUSY clocks. Ideal memory still takes 272.
@@ -71,6 +71,17 @@ Timings are clocks at `ROWS=16`. One tile uses `16×64 × 64×16` and six use th
 **Where logs help.** The exact wrapper uses 8.5% fewer LUTs than the 256-lane fabric multiplier wrapper, but W4A8 needs two issues. At similar throughput an 8×16 fabric multiplier wrapper takes 131 clocks and 34,667 LUTs versus 133 clocks and 41,945 LUTs for exact. Standard wins this comparison. The LUT ratio ignores DSP cost and assumes equal clocks.
 
 For each nonzero digit magnitude `x` in 1…8, exact computes `round(61 × log₂(x)) mod 64`. A six-bit sum addresses seven LUT6 outputs. The generator checks all 64 pairs for conflicting products. This wraparound works only on the checked domain. Zero and sign travel separately. [Worked example](BUILD.md#three-ways-to-multiply-117-by-7).
+
+### Full processor comparison
+
+Default exact W4A8, Icarus 11 and Yosys 0.23, including DMA and queues. [Reproduction and limits](BUILD.md#processor-simplification).
+
+| RTL | LUT | FF | LUTRAM | BRAM | CARRY4 | DSP | BUSY, 17×35×33 ideal |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `6c087c8` | 54,455 | 28,701 | 230 | 0 | 3,892 | 12 | 476 |
+| Single C pointer, bounded range products and snapshot clear | 46,376 | 28,573 | 226 | 0 | 3,885 | 12 | 476 |
+
+The largest saving comes from clearing padded lanes in the snapshot registers. All 102 regression profiles retained their BUSY counts. Elapsed time at a routed clock remains unverified.
 
 ### Where time still goes
 
