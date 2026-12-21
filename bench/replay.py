@@ -12,6 +12,9 @@ def cases(a_bits, b_bits):
     yield [[0] * 16], [[b_min]] * 16, True, 0
     if a_bits == 8:
         yield [[35, -35, -35]], [[6], [3], [3]], True, 0
+        if b_bits == 4:
+            yield [[-117] * 64], [[7]] * 64, True, 0
+            yield [[35, -35, -35] * 64], [[6], [3], [3]] * 64, True, 0
 
     rng = random.Random(42)
     for m, k, n, wide, shift in [(1, 17, 7, False, 31), (16, 16, 16, True, 0),

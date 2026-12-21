@@ -14,6 +14,8 @@ make compare                      # add Yosys area and depth, JOBS=1 to serializ
 
 [CPU interface, buffer layout, Python example and F2 build](BUILD.md)
 
+[Source file map](BUILD.md#source-file-map) · [Processor experiments](BUILD.md#verification-and-synthesis)
+
 ## Processor pipeline
 
 Start at [rtl/processor/matrix_processor.sv](rtl/processor/matrix_processor.sv). It connects all 11 blocks inside the blue boundary. The [AWS adapter](fpga/aws/matrix_ports.svh) connects the CPU and host memory to its AXI ports. Only [matrix_multiply.sv](rtl/processor/matrix_multiply.sv) instantiates the execution stages in [rtl/compute/](rtl/compute/).

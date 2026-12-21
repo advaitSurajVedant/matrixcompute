@@ -14,7 +14,8 @@ module tb_matrix_processor #(
     localparam integer A_BYTES = 32*A_BITS;
     localparam integer B_BYTES = 32*B_BITS;
     localparam integer MAX_K = 32'h7fff_ffff >> (A_BITS+B_BITS-2);
-    localparam [63:0] A = 64'h1_0000_1000, B = 64'h2_0000_2000, C = 64'h3_0000_3000;
+    localparam [63:0] BASE_A = 64'h1_0000_1000, B = 64'h2_0000_2000, BASE_C = 64'h3_0000_3000;
+    logic [63:0] A, C;
     logic clk, rst;
     logic [31:0] s_axil_awaddr, s_axil_wdata;
     logic s_axil_awvalid, s_axil_wvalid, s_axil_arvalid;
@@ -45,7 +46,8 @@ module tb_matrix_processor #(
     ) dut (.*);
 
     logic profile, trace_enabled;
-    integer read_delay, write_delay, output_wait;
+    integer read_delay, write_delay, read_gap, write_gap;
+    integer output_wait, between_tiles, last_result, ar_count, peak_input, peak_output;
 
     // Ordered AXI memory. Keep independent address, data and response queues so
     // prefetch can continue during writes and either half of a write can stall.
@@ -143,7 +145,8 @@ module tb_matrix_processor #(
         reg [31:0] word;
         begin
             for (i=0; i<16; i=i+1) begin
-                word = ((addr[31:0] >> 2) + i + addr[63:32]) * 32'h9e37_79b1;
+                // The same logical operands are used when a burst straddles a page.
+                word = (((addr[31:0] + (addr < B ? BASE_A[31:0]-A[31:0] : 0)) >> 2) + i + addr[63:32]) * 32'h9e37_79b1;
                 tag[32*i +: 32] = word ^ (word >> 16);
             end
             if (addr == A) tag[7:0] = 8'h01;
@@ -259,8 +262,12 @@ module tb_matrix_processor #(
         begin
             $display("Job %0dx%0d x %0dx%0d, wide=%0d shift=%0d at clock %0d",m,k,k,n,wide,shift,cycles);
             $fflush();
+            if (m <= 0 || n <= 0 || k <= 0 || m > 2048 || n > 2048 || k > 2048)
+                $fatal(1, "Invalid processor bench dimensions");
             mt = (m+15)/16; nt = (n+15)/16; kt = (k+15)/16;
             beats_per_tile = wide ? 16 : A_BYTES/64;
+            if (mt*nt*beats_per_tile > 512 || mt*nt*kt*((A_BYTES+B_BYTES)/64)+1 > 512)
+                $fatal(1, "Job exceeds 512-beat testbench queues");
             // Build the entire expected result before allowing independent reads and writes.
             for (i=0; i<mt; i=i+1) begin
                 for (j=0; j<nt; j=j+1) begin
@@ -293,6 +300,8 @@ module tb_matrix_processor #(
                          first_issue, first_result, reads, writes);
                 $display("  peak_ar=%0d peak_aw=%0d input_wait=%0d output_wait=%0d write_issue_overlap=%0d",
                          peak_reads, peak_writes, starved, output_wait, overlap);
+                $display("  ar=%0d aw=%0d between_tiles=%0d last_result=%0d peak_input=%0d peak_output=%0d",
+                         ar_count, aw_count, between_tiles, last_result, peak_input, peak_output);
             end
         end
     endtask
@@ -300,11 +309,16 @@ module tb_matrix_processor #(
     initial begin : tests
         logic [31:0] value;
         logic [8191:0] fault_tile;
+        integer m, k, n;
+        A = $test$plusargs("split_a") ? BASE_A - 64 : BASE_A;
+        C = $test$plusargs("split_c") ? BASE_C - 64 : BASE_C;
         demo = $test$plusargs("demo");
         profile = $test$plusargs("profile");
         trace_enabled = profile && $test$plusargs("trace");
         if (!$value$plusargs("read_delay=%d", read_delay)) read_delay = 0;
         if (!$value$plusargs("write_delay=%d", write_delay)) write_delay = 0;
+        if (!$value$plusargs("read_gap=%d", read_gap)) read_gap = 0;
+        if (!$value$plusargs("write_gap=%d", write_gap)) write_gap = 0;
         clk = 0; rst = 1; monitor_pairs = 0; cross_fault = 0;
         s_axil_awvalid = 0; s_axil_wvalid = 0; s_axil_arvalid = 0;
         fail_read = -1; fail_write = -1; bad_last = -1;
@@ -317,6 +331,12 @@ module tb_matrix_processor #(
         if (profile) begin
             $display("Extra response clocks per burst: read=%0d write=%0d", read_delay, write_delay);
             if (trace_enabled) $display("  cycle,AR,R,pair,issue,capture,AW,W,B,release,fence_req");
+            if ($value$plusargs("m=%d", m)) begin
+                if (!$value$plusargs("k=%d", k) || !$value$plusargs("n=%d", n))
+                    $fatal(1, "Supply m, k and n together");
+                run_job(m,n,k,!$test$plusargs("packed"),4,0);
+                $finish;
+            end
             run_job(16,16,64,1,0,0);
             run_job(16,16,64,0,4,0);
             run_job(16,32,64,1,0,0);

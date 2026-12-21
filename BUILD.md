@@ -1,5 +1,7 @@
 # CPU interface and build
 
+Jump to the [source file map](#source-file-map).
+
 ## Choose a build
 
 [Top level](rtl/processor/matrix_processor.sv) uses one rising-edge clock and active-high synchronous reset. The 32-bit AXI4-Lite slave accepts commands. The AXI4 master uses 64-bit byte addresses, 512-bit data, ID zero and 1–4 beat INCR bursts. The [DMA engines](docs/diagrams/dma.svg) split at 4 KiB boundaries. Reads and writes can overlap. Responses for each direction must arrive in order.
@@ -74,6 +76,8 @@ assert golden.matmul([[35, -35, -35]], [[6], [3], [3]], core="direct") == [[1]]
 
 ## Verification and synthesis
 
+Run `make diagnose` to compare W4A8 jobs, or `make diagnose GROUP=outputs` for one sweep. `make accuracy` checks scalar and dot-product errors with Python. `make storage` measures generic cells before FPGA mapping. Each writes CSV under `build/diagnostics/`.
+
 Run from the repository root with Python 3.9+, Make, Icarus and Yosys.
 
 ```sh
@@ -117,3 +121,74 @@ sudo python3 -m fpga.aws.demo --slot 0
 ```
 
 The demo writes addresses and dimensions through OCL BAR0. PCIM reads A and B and writes C in one pinned 4 KiB host page. Expect `[[10, -28], [19, -64]]`. Keep the process and mapping alive through completion. Larger jobs require appropriate DMA mappings. The demo assumes normal completion. Its reset wiring does not drain active requests on a function-level reset.
+
+## Source file map
+
+### Processor
+
+Follow the [top-level diagram](docs/diagrams/architecture.svg) from START to writeback.
+
+| `rtl/processor/` | Responsibility |
+| --- | --- |
+| [matrix_processor.sv](rtl/processor/matrix_processor.sv) | Connects the command registers, DMA engines, queues and multiply core for one job. |
+| [matrix_regs.sv](rtl/processor/matrix_regs.sv) | Locks CPU arguments on START and exposes status over AXI4-Lite. |
+| [matrix_descriptor.sv](rtl/processor/matrix_descriptor.sv) | Checks dimensions and address ranges, then derives padded tile counts and strides. |
+| [matrix_address.sv](rtl/processor/matrix_address.sv) | Walks C tiles in row order and computes A, B and C addresses for each K block. |
+| [matrix_scheduler.sv](rtl/processor/matrix_scheduler.sv) | Queues address pairs and sends the A request before the B request. |
+| [matrix_read_dma.sv](rtl/processor/matrix_read_dma.sv) | Splits reads at page boundaries and checks each returned burst against its requested length. |
+| [matrix_input_fifo.sv](rtl/processor/matrix_input_fifo.sv) | Reserves space before a read and presents a tagged pair only after both tiles arrive. |
+| [matrix_dispatch.sv](rtl/processor/matrix_dispatch.sv) | Claims output space on the first K block and saves the destination and valid edge sizes. |
+| [matrix_multiply.sv](rtl/processor/matrix_multiply.sv) | Accepts successive K blocks for one C tile and connects the four compute stages below. |
+| [matrix_output_fifo.sv](rtl/processor/matrix_output_fifo.sv) | Zeros padded lanes and holds completed tiles until the writer receives the last response. |
+| [matrix_write_dma.sv](rtl/processor/matrix_write_dma.sv) | Sends address and data independently and tracks responses for the oldest C tile. |
+| [matrix_completion.sv](rtl/processor/matrix_completion.sv) | Starts validated jobs, orders final writes by readback and drains active transfers on fault. |
+
+### Compute core
+
+Inside [matrix_multiply.sv](rtl/processor/matrix_multiply.sv), the [four stages](docs/diagrams/compute.svg) are issue, array, accumulation and result formatting.
+
+| `rtl/compute/` | Responsibility |
+| --- | --- |
+| [tile_issue.sv](rtl/compute/tile_issue.sv) | Selects one A column and B row per issue, cycling through row groups and digit pairs. |
+| [matrix_array.sv](rtl/compute/matrix_array.sv) | Broadcasts operands to the selected lanes, delays tags and implements the standard multiplier. |
+| [log_encode.sv](rtl/compute/log_encode.sv) | Encodes an operand or digit once per row or column, keeping sign and zero flags. |
+| [log_exact.sv](rtl/compute/log_exact.sv) | Adds digit log codes, decodes an exact signed product and shifts it by digit position. |
+| [log_direct.sv](rtl/compute/log_direct.sv) | Adds whole-operand log codes and reconstructs a rounded product by lookup and shift. |
+| [log_tables.sv](rtl/compute/log_tables.sv) | Contains the generated log and inverse lookup tables used by both log paths. |
+| [accumulator.sv](rtl/compute/accumulator.sv) | Initializes each row group on its first term and adds later terms to the same INT32 sums. |
+| [tile_result.sv](rtl/compute/tile_result.sv) | Exposes INT32 immediately or converts one row per clock, then holds C until accepted. |
+| [requantize.sv](rtl/compute/requantize.sv) | Right-shifts one sum, rounds ties away from zero and clamps to the output width. |
+
+### Host and FPGA
+
+- [matrix.py](host/matrix.py) packs tiles, submits commands and unpacks C. [golden.py](host/golden.py) computes expected results from ordinary matrix rows.
+- [stage.py](fpga/aws/stage.py) prepares the F2 project. [matrix_ports.svh](fpga/aws/matrix_ports.svh) wires the shell's OCL and PCIM ports to the processor.
+- [smoke.sv](fpga/aws/smoke.sv) exercises the F2 shell simulation. [demo.py](fpga/aws/demo.py) runs the same example on a card.
+- [compare.tcl](fpga/compare.tcl) places and routes the multiply core alone in Vivado and reports timing and utilization.
+
+### Benchmarks and tests
+
+- [diagnose.py](bench/diagnose.py) varies one processor setting at a time. [accuracy.py](bench/accuracy.py) checks numerical edge cases. [storage.py](bench/storage.py) counts generic gates for queue and control blocks.
+- [compare.py](bench/compare.py) compares cores on identical inputs. [reference.py](bench/reference.py) generates and scores tiles. [measure.py](bench/measure.py) runs Icarus and Yosys. [tb_benchmark.sv](bench/tb_benchmark.sv) counts clocks without DMA stalls.
+- [pipeline.py](bench/pipeline.py) estimates throughput bounds and FIFO coverage analytically.
+- [replay.py](bench/replay.py) creates host jobs and compares all output bytes. [tb_matrix_replay.sv](tb/tb_matrix_replay.sv) runs them through AXI with page splits.
+- [tb_matrix_processor.sv](tb/tb_matrix_processor.sv) submits and checks entire jobs. [processor_memory.svh](tb/processor_memory.svh) models AXI delays and faults and records timing.
+- [tb_matrix_regs.sv](tb/tb_matrix_regs.sv) tests register handshakes and locking. [tb_matrix_array.sv](tb/tb_matrix_array.sv) sweeps signed products and checks tag timing.
+- [test_matrix.py](host/test_matrix.py) checks packing and command handling. [test_golden.py](host/test_golden.py) checks the arithmetic reference.
+
+<details>
+<summary>Tile-level UVM files</summary>
+
+- [run.sh](tb/uvm/run.sh) invokes Xcelium. [tb_matrix_uvm.sv](tb/uvm/tb_matrix_uvm.sv) connects the multiply core and watchdog.
+- [matrix_cfg.sv](tb/uvm/matrix_cfg.sv) defines widths and tile types. [matrix_if.sv](tb/uvm/matrix_if.sv) exposes pins and checks stalled transfers.
+- [matrix_item.svh](tb/uvm/matrix_item.svh) describes a transfer or reset. [matrix_sequence.svh](tb/uvm/matrix_sequence.svh) generates directed and randomized cases.
+- [matrix_driver.svh](tb/uvm/matrix_driver.svh) applies inputs and stalls. [matrix_monitor.svh](tb/uvm/matrix_monitor.svh) records handshakes and coverage.
+- [matrix_scoreboard.svh](tb/uvm/matrix_scoreboard.svh) rebuilds sums and checks every result lane. [matrix_test.svh](tb/uvm/matrix_test.svh) connects components and runs the sequence. [matrix_uvm_pkg.sv](tb/uvm/matrix_uvm_pkg.sv) groups the classes in compile order.
+
+</details>
+
+### Build tools
+
+- [Makefile](Makefile) exposes targets and build parameters. [run.py](run.py) selects sources and invokes the simulators and synthesis tools.
+- [gen_log_tables.py](scripts/gen_log_tables.py) generates or checks the ROMs. [check_diagrams.py](scripts/check_diagrams.py) checks diagram filenames and module coverage.
+- [setup-msys2.cmd](scripts/setup-msys2.cmd) installs Icarus and Yosys on Windows. [rtl.yml](.github/workflows/rtl.yml) defines the GitHub Actions regressions.

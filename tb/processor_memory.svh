@@ -7,6 +7,7 @@ logic stall_ar, stall_aw, stall_w;
 // Each burst pays its own response delay. Waiting on one burst does not
 // prevent the next address from being accepted.
 integer read_due [0:511], write_due [0:511];
+integer next_read, next_write;
 task automatic enqueue_read;
     integer p, beat, i, j, t, size, offset;
     logic [63:0] addr;
@@ -39,6 +40,7 @@ task automatic enqueue_read;
             read_last[requested] = offset == size-1;
             requested = requested + 1;
         end
+        ar_count = ar_count+1;
         inflight = inflight + 1;
         if (inflight > peak_reads) peak_reads = inflight;
     end
@@ -88,7 +90,7 @@ assign m_axi_awready = !rst && (profile || cycles%7 > 3);
 // Hold W through the failing R handshake and two subsequent clocks.
 // The ordinary W stability assertion covers the entire stall.
 assign m_axi_wready = !rst && (cross_fault ? (resume_write >= 0 && cycles >= resume_write)
-                                           : (profile || cycles%4 != 1));
+                                           : (profile ? cycles >= next_write : cycles%4 != 1));
 
 wire hold_for_second = fail_write == 0 && output_beats == 16 &&
                        MAX_WRITE_OUTSTANDING > 1 && b_count == 0;
@@ -100,6 +102,9 @@ always @(posedge clk) begin : memory
         inflight = 0; peak_reads = 0; peak_writes = 0;
         busy_clocks = 0; issue_clocks = 0; first_result = 0;
         starved = 0; output_wait = 0; overlap = 0;
+        ar_count = 0; between_tiles = 0; last_result = 0;
+        peak_input = 0; peak_output = 0;
+        next_read = 0; next_write <= 0;
         resume_write <= -1;
         stall_ar = 0; stall_aw = 0; stall_w = 0;
         m_axi_rvalid <= 0;
@@ -124,11 +129,15 @@ always @(posedge clk) begin : memory
             end
             if (read_last[reads]) inflight = inflight-1;
             reads = reads+1;
+            next_read = cycles + read_gap;
         end
         if (m_axi_bvalid && m_axi_bready) b_count = b_count+1;
         if (m_axi_arvalid && m_axi_arready) enqueue_read();
         if (m_axi_awvalid && m_axi_awready) enqueue_write();
-        if (m_axi_wvalid && m_axi_wready) consume_write();
+        if (m_axi_wvalid && m_axi_wready) begin
+            consume_write();
+            next_write <= cycles + 1 + write_gap;
+        end
         // Check WLAST even if write data preceded its address.
         while (checked_w < addressed && checked_w < writes) begin
             if (write_last[checked_w] !== expected_last[checked_w])
@@ -138,7 +147,7 @@ always @(posedge clk) begin : memory
 
         if (!m_axi_rvalid || m_axi_rready) begin
             m_axi_rvalid <= 0;
-            if (reads < requested && (profile ? cycles >= read_due[reads] : cycles%5 != 2) &&
+            if (reads < requested && (profile ? cycles >= read_due[reads] && cycles >= next_read : cycles%5 != 2) &&
                 (!cross_fault || reads != fail_read || m_axi_wvalid)) begin
                 m_axi_rvalid <= 1;
                 m_axi_rdata <= read_addr[reads] >= C ? expected_out[output_beats-1] : tag(read_addr[reads]);
@@ -170,8 +179,14 @@ always @(posedge clk) begin : memory
             if (issue_clocks == 0) first_issue = busy_clocks;
             issue_clocks = issue_clocks+1;
         end
-        if (dut.out_valid && dut.out_ready && first_result == 0)
-            first_result = busy_clocks;
+        if (dut.capture) begin
+            if (first_result == 0) first_result = busy_clocks;
+            last_result = busy_clocks;
+        end
+        if (dut.inputs_q.used > peak_input) peak_input = dut.inputs_q.used;
+        if (dut.outputs_q.used > peak_output) peak_output = dut.outputs_q.used;
+        if (monitor_pairs && dut.in_ready && !dut.pair_valid && accepted > 0 &&
+            accepted < pair_count && accepted % check_depth == 0) between_tiles = between_tiles+1;
         // Count only missed K handoffs inside a tile. Exclude initial fill and drain.
         if (monitor_pairs && dut.in_ready && !dut.in_valid &&
             accepted < pair_count && accepted % check_depth != 0) starved = starved+1;

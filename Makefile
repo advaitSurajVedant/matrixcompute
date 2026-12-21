@@ -35,3 +35,11 @@ GOLDEN_RUNS = golden-exact golden-direct golden-standard
 golden-all: $(GOLDEN_RUNS)
 $(GOLDEN_RUNS):
 	$(PYTHON) run.py golden --core $(@:golden-%=%) $(CONFIG) $(DMA)
+
+.PHONY: diagnose accuracy storage
+diagnose:
+	$(PYTHON) -m bench.diagnose --jobs $(JOBS) $(if $(GROUP),--group $(GROUP))
+accuracy:
+	$(PYTHON) -m bench.accuracy --csv build/diagnostics/accuracy.csv
+storage:
+	$(PYTHON) -m bench.storage
