@@ -11,20 +11,59 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - name: Install open source tools
+        run: sudo apt-get update -qq && sudo apt-get install -y iverilog yosys
+      - name: Models and host
         run: |
-          sudo apt-get update
-          sudo apt-get install -y iverilog yosys
-      - name: Model and clocked tests
-        run: python3 run.py test
-      - name: Check processor with multiply stage black-boxed
-        run: python3 run.py synth --top matrix_processor
-      - name: Check synthesized tile
-        run: python3 run.py synth --p 2
-      - name: FPGA mapping smoke test
-        run: python3 run.py fpga --top log8_product
+          python3 -m unittest discover -s host -v
+          python3 run.py model
+          bash -n tb/uvm/run.sh
+      - name: Register bank and legacy arithmetic
+        run: |
+          for bench in regs product tile; do
+            timeout 60 python3 run.py sim --bench "$bench"
+          done
+      - name: Exhaustive signed RTL pairs
+        run: |
+          for core in exact direct standard; do
+            for a in 4 8; do
+              for b in 4 8; do
+                timeout 45 python3 run.py sim --bench array --core "$core" --a-bits "$a" --b-bits "$b"
+              done
+            done
+          done
+      - name: Commands, DMA, arithmetic and writeback
+        run: |
+          for core in exact direct standard; do
+            timeout 75 python3 run.py sim --bench processor --core "$core"
+          done
+          timeout 75 python3 run.py sim --bench processor --a-bits 4 --b-bits 4 --rows 4
+          timeout 75 python3 run.py sim --bench processor --a-bits 8 --b-bits 8 --rows 8
+          timeout 75 python3 run.py sim --bench processor --a-bits 4 --b-bits 8 --rows 2
+      - name: Synthesize integrated processor
+        run: python3 run.py synth --top matrix_processor --rows 2
+      - name: UltraScale+ mapping
+        run: python3 run.py fpga --top matrix_array --rows 1
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y iverilog yosys
+      - name: Rectangular and vector inputs
+        run: |
+          python3 bench/compare.py --sim-only --rows 2 --m 17 --k 35 --n 33
+          python3 bench/compare.py --sim-only --rows 1 --m 1 --k 17 --n 7
+      - name: Compare 256 lanes
+        run: python3 bench/compare.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: matrix-comparison
+          path: build/bench/*/compare.csv
